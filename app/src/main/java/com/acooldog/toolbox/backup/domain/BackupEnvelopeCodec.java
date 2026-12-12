@@ -144,24 +144,49 @@ public final class BackupEnvelopeCodec {
                     return raw;
                 }
                 break;
+            case "boolean":
+                if (raw instanceof Boolean) {
+                    return raw;
+                }
+                break;
             case "int":
+                // org.json parses JSON numbers leniently (Integer / Long / BigDecimal),
+                // so numeric types accept any Number and convert via their own lens.
                 if (raw instanceof Integer) {
                     return raw;
+                }
+                if (raw instanceof Long) {
+                    long value = (Long) raw;
+                    if (value < Integer.MIN_VALUE || value > Integer.MAX_VALUE) {
+                        throw new IOException("Value out of int range at " + index);
+                    }
+                    return (int) value;
+                }
+                if (raw instanceof java.math.BigDecimal) {
+                    try {
+                        return ((java.math.BigDecimal) raw).intValueExact();
+                    } catch (ArithmeticException exception) {
+                        throw new IOException("Non-integral value for type int at " + index);
+                    }
                 }
                 break;
             case "long":
                 if (raw instanceof Long || raw instanceof Integer) {
                     return ((Number) raw).longValue();
                 }
-                break;
-            case "float":
-                if (raw instanceof Double || raw instanceof Integer || raw instanceof Long) {
-                    return ((Number) raw).floatValue();
+                if (raw instanceof java.math.BigDecimal) {
+                    try {
+                        return ((java.math.BigDecimal) raw).longValueExact();
+                    } catch (ArithmeticException exception) {
+                        throw new IOException("Non-integral value for type long at " + index);
+                    }
                 }
                 break;
-            case "boolean":
-                if (raw instanceof Boolean) {
-                    return raw;
+            case "float":
+                if (raw instanceof Float || raw instanceof Double
+                        || raw instanceof Integer || raw instanceof Long
+                        || raw instanceof java.math.BigDecimal) {
+                    return ((Number) raw).floatValue();
                 }
                 break;
             default:
