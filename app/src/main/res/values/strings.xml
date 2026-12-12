@@ -76,6 +76,22 @@
     <string name="setting_author">开发者</string>
     <string name="setting_group_sys">系统</string>
 
+    <!-- 配置导出/导入 -->
+    <string name="setting_backup_export">导出配置</string>
+    <string name="setting_backup_export_summary">导出设置、参数与全部路线为单个 JSON 文件</string>
+    <string name="setting_backup_import">导入配置</string>
+    <string name="setting_backup_import_summary">从备份 JSON 全局覆盖设置与路线</string>
+    <string name="setting_backup_import_title">导入配置</string>
+    <string name="setting_backup_import_warning">警告：导入将全局覆盖当前设置与参数，同名路线文件将被覆盖。该操作不可撤销，请谨慎确认。</string>
+    <string name="setting_backup_import_confirm">确认导入</string>
+    <string name="setting_backup_import_pending_line">路线 %1$d 条（将覆盖 %2$d 条）· 设置项 %3$d 项</string>
+    <string name="setting_backup_import_done">已导入 %1$d 条路线（覆盖 %2$d 条）与 %3$d 项设置</string>
+    <string name="setting_backup_import_missing">路线引用缺失 %1$d 条：%2$s</string>
+    <string name="setting_backup_export_ok">导出成功</string>
+    <string name="setting_backup_export_failed">导出失败</string>
+    <string name="setting_backup_import_failed">导入失败</string>
+    <string name="setting_backup_invalid_file">备份文件无效</string>
+
     <!-- 历史记录页面 -->
     <string name="history_expiration">7</string>
     <string name="history_location_default_name">地图位置</string>

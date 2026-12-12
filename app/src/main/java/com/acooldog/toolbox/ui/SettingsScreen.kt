@@ -1,5 +1,7 @@
 package com.acooldog.toolbox.ui
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -12,6 +14,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.preference.PreferenceManager
 import com.acooldog.toolbox.R
+import com.acooldog.toolbox.backup.domain.BackupService
 import com.acooldog.toolbox.utils.GoUtils
 import kotlinx.collections.immutable.persistentListOf
 import ui.feice.mochi.basic.MochiBarIconButton
@@ -20,15 +23,25 @@ import ui.feice.mochi.basic.MochiDialogAction
 import ui.feice.mochi.basic.MochiDialogActionRole
 import ui.feice.mochi.basic.MochiDialogTextField
 import ui.feice.mochi.basic.MochiSwitch
+import ui.feice.mochi.basic.Text
 import ui.feice.mochi.icons.MochiIonicon
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.MochiListSection
 import ui.feice.mochi.navigation.MochiCompactTitleScaffold
+import ui.feice.mochi.theme.MochiTheme
 
 private data class EditingField(val key: String, val titleResId: Int)
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onOpenAbout: () -> Unit) {
+fun SettingsScreen(
+    onBack: () -> Unit,
+    onOpenAbout: () -> Unit,
+    onExport: () -> Unit,
+    onImport: () -> Unit,
+    pendingImport: BackupService.PendingImport?,
+    onConfirmImport: () -> Unit,
+    onCancelImport: () -> Unit,
+) {
     val context = LocalContext.current
     val prefs = remember { PreferenceManager.getDefaultSharedPreferences(context) }
     var revision by remember { mutableIntStateOf(0) }
@@ -153,6 +166,20 @@ fun SettingsScreen(onBack: () -> Unit, onOpenAbout: () -> Unit) {
             }
             MochiListSection {
                 MochiListRow(
+                    title = stringResource(R.string.setting_backup_export),
+                    subtitle = stringResource(R.string.setting_backup_export_summary),
+                    chevron = true,
+                    onClick = onExport,
+                )
+                MochiListRow(
+                    title = stringResource(R.string.setting_backup_import),
+                    subtitle = stringResource(R.string.setting_backup_import_summary),
+                    chevron = true,
+                    onClick = onImport,
+                )
+            }
+            MochiListSection {
+                MochiListRow(
                     title = stringResource(R.string.setting_version),
                     value = GoUtils.getVersionName(context).orEmpty(),
                 )
@@ -198,6 +225,51 @@ fun SettingsScreen(onBack: () -> Unit, onOpenAbout: () -> Unit) {
                 onValueChange = { editText = it },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             )
+        }
+    }
+
+    val pending = pendingImport
+    if (pending != null) {
+        val pendingLine = stringResource(
+            R.string.setting_backup_import_pending_line,
+            pending.routeCount,
+            pending.overwrittenRouteCount,
+            pending.settingsCount,
+        )
+        val missingLine = if (pending.warnings.isEmpty()) "" else "\n" + stringResource(
+            R.string.setting_backup_import_missing,
+            pending.warnings.size,
+            pending.warnings.joinToString("、"),
+        )
+        MochiDialog(
+            visible = true,
+            onDismissRequest = onCancelImport,
+            title = stringResource(R.string.setting_backup_import_title),
+            dismissOnOutsideTap = false,
+            actions = persistentListOf(
+                MochiDialogAction(
+                    label = stringResource(R.string.route_share_cancel),
+                    role = MochiDialogActionRole.Cancel,
+                    onClick = onCancelImport,
+                ),
+                MochiDialogAction(
+                    label = stringResource(R.string.setting_backup_import_confirm),
+                    role = MochiDialogActionRole.Destructive,
+                    onClick = onConfirmImport,
+                ),
+            ),
+        ) {
+            Column(modifier = androidx.compose.ui.Modifier.fillMaxWidth()) {
+                Text(
+                    text = stringResource(R.string.setting_backup_import_warning),
+                    color = MochiTheme.colorScheme.error,
+                )
+                Text(
+                    text = pendingLine + missingLine,
+                    style = MochiTheme.textStyles.footnote,
+                    color = MochiTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
