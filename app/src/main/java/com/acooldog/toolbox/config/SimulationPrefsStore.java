@@ -332,6 +332,60 @@ public final class SimulationPrefsStore {
         return preferences.getString(KEY_NFC_URL, "");
     }
 
+    /**
+     * Exports every persistent key with its typed value for the backup feature.
+     * Transient state (completion pending flag) is excluded on purpose.
+     */
+    public java.util.Map<String, Object> exportSnapshot() {
+        java.util.Map<String, Object> snapshot = new java.util.LinkedHashMap<>();
+        java.util.Map<String, ?> all = preferences.getAll();
+        for (java.util.Map.Entry<String, ?> entry : all.entrySet()) {
+            Object value = entry.getValue();
+            if (value == null) {
+                continue;
+            }
+            if (KEY_ROUTE_COMPLETION_PENDING.equals(entry.getKey())) {
+                continue;
+            }
+            if (value instanceof String || value instanceof Integer || value instanceof Long
+                    || value instanceof Float || value instanceof Boolean) {
+                snapshot.put(entry.getKey(), value);
+            }
+        }
+        return snapshot;
+    }
+
+    /**
+     * Replaces the whole store content with the given snapshot values (backup import,
+     * global overwrite policy). Cleared keys fall back to their defaults.
+     */
+    public void importSnapshot(java.util.Map<String, Object> values) {
+        android.content.SharedPreferences.Editor editor = preferences.edit().clear();
+        if (values != null) {
+            for (java.util.Map.Entry<String, Object> entry : values.entrySet()) {
+                applyTypedValue(editor, entry.getKey(), entry.getValue());
+            }
+        }
+        editor.apply();
+    }
+
+    private void applyTypedValue(android.content.SharedPreferences.Editor editor, String key, Object value) {
+        if (key == null || value == null) {
+            return;
+        }
+        if (value instanceof String) {
+            editor.putString(key, (String) value);
+        } else if (value instanceof Boolean) {
+            editor.putBoolean(key, (Boolean) value);
+        } else if (value instanceof Integer) {
+            editor.putInt(key, (Integer) value);
+        } else if (value instanceof Long) {
+            editor.putLong(key, (Long) value);
+        } else if (value instanceof Float) {
+            editor.putFloat(key, (Float) value);
+        }
+    }
+
     public String getNfcPackageName() {
         return preferences.getString(KEY_NFC_PACKAGE, "");
     }
