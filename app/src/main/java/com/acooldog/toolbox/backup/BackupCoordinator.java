@@ -71,7 +71,11 @@ public final class BackupCoordinator {
                         throw new IOException("Unable to open destination");
                     }
                     outputStream.write(envelope.getBytes(StandardCharsets.UTF_8));
-                    outputStream.getFD().sync();
+                    // openOutputStream is typed as OutputStream; fsync only when the
+                    // platform hands us a real FileOutputStream.
+                    if (outputStream instanceof java.io.FileOutputStream) {
+                        ((java.io.FileOutputStream) outputStream).getFD().sync();
+                    }
                 }
                 post(() -> callback.onExported());
             } catch (Exception exception) {
