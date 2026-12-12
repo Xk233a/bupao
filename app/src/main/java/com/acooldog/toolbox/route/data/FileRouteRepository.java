@@ -145,6 +145,55 @@ public final class FileRouteRepository implements RouteRepository {
         }
     }
 
+    /**
+     * Reads every route file as raw text keyed by route ID (= file name). Used by the
+     * backup exporter, which must preserve the exact bytes of each route file.
+     */
+    public synchronized java.util.Map<String, String> readAllRouteTexts() throws IOException {
+        ensureDirectory();
+        File[] files = routeDirectory.listFiles((dir, name) -> name.endsWith(".route.json") || name.endsWith(".json"));
+        if (files == null) {
+            throw new IOException("Unable to list route directory");
+        }
+        java.util.Map<String, String> texts = new java.util.LinkedHashMap<>();
+        for (File file : files) {
+            texts.put(file.getName(), readRouteText(file.getName()));
+        }
+        return texts;
+    }
+
+    /**
+     * Writes raw route JSON text under the given route ID. The content is validated
+     * (must decode to a route with at least two points) but is otherwise stored as-is
+     * so a later export/import round-trip keeps the file byte-identical. The write goes
+     * through the same atomic replacement and size limit as regular route saves.
+     */
+    public synchronized void writeRouteText(String routeId, String content) throws IOException {
+        ensureDirectory();
+        File routeFile = resolveRouteFile(routeId);
+        try {
+            RouteDefinition decoded = routeJsonCodec.decode(
+                    routeFile.getName(),
+                    routeFile.getName(),
+                    content,
+                    routeFile
+            );
+            if (!decoded.hasEnoughPoints()) {
+                throw new IOException("Route must contain at least two points");
+            }
+        } catch (JSONException exception) {
+            throw new IOException("Unable to parse route file", exception);
+        }
+        writeText(routeFile, content);
+    }
+
+    private String readRouteText(String routeId) throws IOException {
+        File routeFile = resolveRouteFile(routeId);
+        try (FileInputStream inputStream = new FileInputStream(routeFile)) {
+            return readText(inputStream);
+        }
+    }
+
     private RouteDefinition readRoute(File routeFile) throws IOException {
         try (FileInputStream inputStream = new FileInputStream(routeFile)) {
             return routeJsonCodec.decode(routeFile.getName(), routeFile.getName(), readText(inputStream), routeFile);
