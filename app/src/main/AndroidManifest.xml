@@ -72,7 +72,7 @@
             android:foregroundServiceType="mediaProjection" />
 
         <activity
-            android:name=".HomeActivity"
+            android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
             android:theme="@style/AppTheme.NoActionBar">
@@ -86,31 +86,14 @@
             android:name=".RouteCreateActivity"
             android:exported="false"
             android:label="@string/home_route_create"
-            android:parentActivityName=".HomeActivity"
+            android:parentActivityName=".MainActivity"
             android:theme="@style/AppTheme.NoActionBar" />
 
         <activity
             android:name=".RouteRunActivity"
             android:exported="false"
             android:label="@string/home_route_run"
-            android:parentActivityName=".HomeActivity"
-            android:theme="@style/AppTheme.NoActionBar" />
-
-        <activity
-            android:name=".RouteActivity"
-            android:exported="false"
-            android:label="@string/home_route_library"
-            android:theme="@style/AppTheme.NoActionBar" />
-
-        <activity
-            android:name=".SettingsActivity"
-            android:exported="false"
-            android:label="@string/app_settings"
-            android:theme="@style/AppTheme.NoActionBar" />
-        <activity
-            android:name=".AboutActivity"
-            android:exported="false"
-            android:label="@string/about_title"
+            android:parentActivityName=".MainActivity"
             android:theme="@style/AppTheme.NoActionBar" />
     </application>
 </manifest>

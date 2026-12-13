@@ -33,6 +33,7 @@ import ui.feice.mochi.list.MochiSwipeAction
 import ui.feice.mochi.list.MochiSwipeRow
 import ui.feice.mochi.list.mochiListSection
 import ui.feice.mochi.list.rows
+import ui.feice.mochi.navigation.MochiBackButton
 import ui.feice.mochi.navigation.MochiLazyCompactTitleScaffold
 import ui.feice.mochi.theme.MochiTheme
 import java.util.Locale
@@ -42,7 +43,6 @@ fun RouteLibraryScreen(
     viewModel: RouteListViewModel,
     toastState: MochiToastState,
     deleteTarget: RouteDefinition?,
-    onBack: () -> Unit,
     onImport: () -> Unit,
     onBatchImport: () -> Unit,
     onCreate: () -> Unit,
@@ -87,11 +87,7 @@ fun RouteLibraryScreen(
     MochiLazyCompactTitleScaffold(
         title = stringResource(R.string.home_route_library),
         listState = rememberLazyListState(),
-        navigationIcon = {
-            MochiBarIconButton(onClick = onBack) {
-                MochiIonicon("arrow-back", contentDescription = stringResource(R.string.route_share_cancel))
-            }
-        },
+        navigationIcon = { MochiBackButton() },
         actions = {
             MochiBarIconButton(onClick = onImport, contentKey = "import") {
                 MochiIonicon("add", contentDescription = stringResource(R.string.route_import_button))

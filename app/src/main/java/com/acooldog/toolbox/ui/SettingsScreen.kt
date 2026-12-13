@@ -41,6 +41,7 @@ import ui.feice.mochi.basic.Text
 import ui.feice.mochi.icons.MochiIonicon
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.MochiListSection
+import ui.feice.mochi.navigation.MochiBackButton
 import ui.feice.mochi.navigation.MochiCompactTitleScaffold
 import ui.feice.mochi.theme.MochiTheme
 
@@ -52,7 +53,6 @@ private const val APPEARANCE_DARK = "dark"
 
 @Composable
 fun SettingsScreen(
-    onBack: () -> Unit,
     onOpenAbout: () -> Unit,
     toastState: MochiToastState,
     onExport: () -> Unit,
@@ -100,11 +100,7 @@ fun SettingsScreen(
 
     MochiCompactTitleScaffold(
         title = stringResource(R.string.app_settings),
-        navigationIcon = {
-            MochiBarIconButton(onClick = onBack) {
-                MochiIonicon("arrow-back", contentDescription = stringResource(R.string.route_share_cancel))
-            }
-        },
+        navigationIcon = { MochiBackButton() },
     ) {
         MochiListSection {
                 val appearanceMode = values[PREF_APPEARANCE_MODE] as? String ?: APPEARANCE_SYSTEM

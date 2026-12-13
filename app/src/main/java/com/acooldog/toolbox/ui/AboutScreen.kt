@@ -5,22 +5,18 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.acooldog.toolbox.R
 import com.acooldog.toolbox.utils.GoUtils
-import ui.feice.mochi.basic.MochiBarIconButton
 import ui.feice.mochi.icons.MochiIonicon
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.MochiListSection
+import ui.feice.mochi.navigation.MochiBackButton
 import ui.feice.mochi.navigation.MochiCompactTitleScaffold
 
 @Composable
-fun AboutScreen(onBack: () -> Unit, onOpenRepo: () -> Unit) {
+fun AboutScreen(onOpenRepo: () -> Unit) {
     val context = LocalContext.current
     MochiCompactTitleScaffold(
         title = stringResource(R.string.about_title),
-        navigationIcon = {
-            MochiBarIconButton(onClick = onBack) {
-                MochiIonicon("arrow-back", contentDescription = stringResource(R.string.route_share_cancel))
-            }
-        },
+        navigationIcon = { MochiBackButton() },
     ) {
         MochiListSection {
             MochiListRow(
