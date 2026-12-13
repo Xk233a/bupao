@@ -6,7 +6,9 @@ import org.json.JSONObject;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -26,13 +28,15 @@ public final class BackupService {
 
     public BackupService(RouteTextStore routeTextStore, List<SettingsSnapshotStore> settingsStores) {
         this.routeTextStore = routeTextStore;
-        this.settingsStores = settingsStores;
+        this.settingsStores = new ArrayList<>(settingsStores);
     }
 
     public String export() throws IOException {
         List<BackupEnvelope.SettingsEntry> settings = new ArrayList<>();
         for (SettingsSnapshotStore store : settingsStores) {
-            for (Map.Entry<String, Object> entry : store.readSnapshot().entrySet()) {
+            Map<String, Object> snapshot = store.readSnapshot();
+            store.validateSnapshot(snapshot);
+            for (Map.Entry<String, Object> entry : snapshot.entrySet()) {
                 String type = typeName(entry.getValue());
                 if (type == null) {
                     continue;
@@ -55,16 +59,31 @@ public final class BackupService {
 
     public PendingImport parse(String envelopeText) throws IOException {
         BackupEnvelope envelope = codec.decode(envelopeText);
-        Set<String> existingIds = new HashSet<>(routeTextStore.listRouteIds());
+        Set<String> resultingRouteIds = new HashSet<>(routeTextStore.listRouteIds());
         int overwritten = 0;
         for (BackupEnvelope.RouteEntry route : envelope.routes) {
-            if (existingIds.contains(route.id)) {
+            routeTextStore.validateRouteText(route.id, route.content);
+            if (!resultingRouteIds.add(route.id)) {
                 overwritten++;
             }
         }
-        List<String> warnings = collectDanglingRouteReferences(envelope);
-        return new PendingImport(envelope, envelope.routes.size(), overwritten,
-                envelope.settings.size(), warnings);
+        Map<String, Map<String, Object>> snapshots = new LinkedHashMap<>();
+        int settingsCount = 0;
+        for (SettingsSnapshotStore store : settingsStores) {
+            Map<String, Object> values = new LinkedHashMap<>();
+            for (BackupEnvelope.SettingsEntry entry : envelope.settings) {
+                if (store.storeName().equals(entry.store) && store.includesKey(entry.key)) {
+                    values.put(entry.key, entry.value);
+                }
+            }
+            Map<String, Object> snapshot = Collections.unmodifiableMap(values);
+            store.validateSnapshot(snapshot);
+            snapshots.put(store.storeName(), snapshot);
+            settingsCount += snapshot.size();
+        }
+        // Files already on the device remain available after import.
+        List<String> warnings = collectDanglingRouteReferences(envelope, resultingRouteIds);
+        return new PendingImport(envelope, snapshots, overwritten, settingsCount, warnings);
     }
 
     public ImportResult apply(PendingImport pending) throws IOException {
@@ -74,12 +93,7 @@ public final class BackupService {
         }
         int settingsApplied = 0;
         for (SettingsSnapshotStore store : settingsStores) {
-            Map<String, Object> values = new java.util.LinkedHashMap<>();
-            for (BackupEnvelope.SettingsEntry entry : pending.envelope.settings) {
-                if (store.storeName().equals(entry.store)) {
-                    values.put(entry.key, entry.value);
-                }
-            }
+            Map<String, Object> values = pending.snapshots.get(store.storeName());
             store.applySnapshot(values);
             settingsApplied += values.size();
         }
@@ -91,12 +105,8 @@ public final class BackupService {
         );
     }
 
-    private List<String> collectDanglingRouteReferences(BackupEnvelope envelope) {
+    private List<String> collectDanglingRouteReferences(BackupEnvelope envelope, Set<String> routeIds) {
         List<String> warnings = new ArrayList<>();
-        Set<String> routeIds = new HashSet<>();
-        for (BackupEnvelope.RouteEntry route : envelope.routes) {
-            routeIds.add(route.id);
-        }
         for (BackupEnvelope.SettingsEntry entry : envelope.settings) {
             if (!BackupEnvelopeCodec.STORE_SIMULATION.equals(entry.store)) {
                 continue;
@@ -155,19 +165,21 @@ public final class BackupService {
     }
 
     public static final class PendingImport {
-        public final BackupEnvelope envelope;
+        private final BackupEnvelope envelope;
+        private final Map<String, Map<String, Object>> snapshots;
         public final int routeCount;
         public final int overwrittenRouteCount;
         public final int settingsCount;
         public final List<String> warnings;
 
-        PendingImport(BackupEnvelope envelope, int routeCount, int overwrittenRouteCount,
-                      int settingsCount, List<String> warnings) {
+        private PendingImport(BackupEnvelope envelope, Map<String, Map<String, Object>> snapshots,
+                              int overwrittenRouteCount, int settingsCount, List<String> warnings) {
             this.envelope = envelope;
-            this.routeCount = routeCount;
+            this.snapshots = snapshots;
+            this.routeCount = envelope.routes.size();
             this.overwrittenRouteCount = overwrittenRouteCount;
             this.settingsCount = settingsCount;
-            this.warnings = warnings;
+            this.warnings = Collections.unmodifiableList(warnings);
         }
     }
 

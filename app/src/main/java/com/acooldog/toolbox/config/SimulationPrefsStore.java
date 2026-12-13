@@ -6,8 +6,12 @@ import android.content.SharedPreferences;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 public final class SimulationPrefsStore {
     public static final String ROUTE_MODE_SPEED = "speed";
@@ -64,6 +68,32 @@ public final class SimulationPrefsStore {
     private static final String KEY_MYSTERY_ENABLED = "route_mystery_enabled";
     private static final String KEY_MYSTERY_ENTRY_POLICY = "route_mystery_entry_policy";
     private static final String KEY_MYSTERY_MAPPINGS_JSON = "route_mystery_mappings_json";
+
+    private static final Map<String, Class<?>> BACKUP_TYPES = backupTypes();
+
+    private static Map<String, Class<?>> backupTypes() {
+        Map<String, Class<?>> types = new LinkedHashMap<>();
+        addTypes(types, String.class, KEY_ROUTE_MODE, KEY_ROUTE_SPEED, KEY_ROUTE_CADENCE, KEY_ROUTE_LOOP_COUNT,
+                KEY_ROUTE_LAST_ID, KEY_ROUTE_LINK_RATIO_NUMERATOR, KEY_ROUTE_STEPS_PER_METER,
+                KEY_ROUTE_REMINDER_TONE_URI, KEY_ROUTE_REMINDER_TONE_TITLE, KEY_ROUTE_INTENSITY_RANGE,
+                KEY_ROUTE_PATH_VARIATION_AMPLITUDE, KEY_ROUTE_ALTITUDE_BASE_METERS, KEY_ROUTE_ALTITUDE_VARIATION_RANGE,
+                KEY_ROUTE_ALTITUDE_VARIATION_HEIGHT_CM, KEY_NFC_URL, KEY_NFC_PACKAGE, KEY_NFC_SOURCE,
+                KEY_NFC_SAVED_CONFIGS, KEY_MYSTERY_ENTRY_POLICY, KEY_MYSTERY_MAPPINGS_JSON);
+        addTypes(types, Boolean.class, KEY_ROUTE_SPEED_FLOAT, KEY_ROUTE_PATH_VARIATION_ENABLED,
+                KEY_ROUTE_ALTITUDE_VARIATION_ENABLED, KEY_ROUTE_FLOATING_WINDOW_ENABLED,
+                KEY_NETWORK_SIMULATION_ENABLED, KEY_MYSTERY_ENABLED);
+        addTypes(types, Integer.class, KEY_NMEA_SATELLITE_COUNT, KEY_NMEA_SIGNAL_QUALITY,
+                KEY_LOCATION_UPDATE_INTERVAL_MS);
+        addTypes(types, Float.class, KEY_ROUTE_INTENSITY_FREQUENCY, KEY_ROUTE_ALTITUDE_VARIATION_PROBABILITY,
+                KEY_ROUTE_FLOATING_WINDOW_SCALE, KEY_ROUTE_FLOATING_WINDOW_BUTTON_SIZE, KEY_NMEA_HDOP);
+        return Collections.unmodifiableMap(types);
+    }
+
+    private static void addTypes(Map<String, Class<?>> types, Class<?> type, String... keys) {
+        for (String key : keys) {
+            types.put(key, type);
+        }
+    }
 
     private final SharedPreferences preferences;
 
@@ -336,43 +366,64 @@ public final class SimulationPrefsStore {
      * Exports every persistent key with its typed value for the backup feature.
      * Transient state (completion pending flag) is excluded on purpose.
      */
-    public java.util.Map<String, Object> exportSnapshot() {
-        java.util.Map<String, Object> snapshot = new java.util.LinkedHashMap<>();
-        java.util.Map<String, ?> all = preferences.getAll();
-        for (java.util.Map.Entry<String, ?> entry : all.entrySet()) {
+    public Map<String, Object> exportSnapshot() {
+        Map<String, Object> snapshot = new LinkedHashMap<>();
+        for (Map.Entry<String, ?> entry : preferences.getAll().entrySet()) {
             Object value = entry.getValue();
-            if (value == null) {
+            if (!isBackupKey(entry.getKey())) {
                 continue;
             }
-            if (KEY_ROUTE_COMPLETION_PENDING.equals(entry.getKey())) {
-                continue;
-            }
-            if (value instanceof String || value instanceof Integer || value instanceof Long
-                    || value instanceof Float || value instanceof Boolean) {
+            if (BACKUP_TYPES.containsKey(entry.getKey()) && value != null && isBackupType(value)) {
                 snapshot.put(entry.getKey(), value);
             }
         }
         return snapshot;
     }
 
-    /**
-     * Replaces the whole store content with the given snapshot values (backup import,
-     * global overwrite policy). Cleared keys fall back to their defaults.
-     */
-    public void importSnapshot(java.util.Map<String, Object> values) {
-        android.content.SharedPreferences.Editor editor = preferences.edit().clear();
-        if (values != null) {
-            for (java.util.Map.Entry<String, Object> entry : values.entrySet()) {
+    public static boolean isBackupKey(String key) {
+        return !KEY_ROUTE_COMPLETION_PENDING.equals(key);
+    }
+
+    public static void validateSnapshot(Map<String, Object> values) throws IOException {
+        for (Map.Entry<String, Object> entry : values.entrySet()) {
+            String key = entry.getKey();
+            if (!isBackupKey(key)) {
+                continue;
+            }
+            Class<?> expected = BACKUP_TYPES.get(key);
+            Object value = entry.getValue();
+            if (key == null || !isBackupType(value) || (expected != null && !expected.isInstance(value))
+                    || (value instanceof Float && !Float.isFinite((Float) value))) {
+                throw new IOException("Invalid simulation preference type for " + key);
+            }
+        }
+    }
+
+    private static boolean isBackupType(Object value) {
+        return value instanceof String || value instanceof Boolean || value instanceof Integer
+                || value instanceof Long || value instanceof Float;
+    }
+
+    /** Replaces persistent preferences on the backup worker, preserving live completion state. */
+    public void importSnapshot(Map<String, Object> values) throws IOException {
+        validateSnapshot(values);
+        SharedPreferences.Editor editor = preferences.edit();
+        for (String key : preferences.getAll().keySet()) {
+            if (isBackupKey(key) && !values.containsKey(key)) {
+                editor.remove(key);
+            }
+        }
+        for (Map.Entry<String, Object> entry : values.entrySet()) {
+            if (isBackupKey(entry.getKey())) {
                 applyTypedValue(editor, entry.getKey(), entry.getValue());
             }
         }
-        editor.apply();
+        if (!editor.commit()) {
+            throw new IOException("Unable to persist simulation preferences");
+        }
     }
 
-    private void applyTypedValue(android.content.SharedPreferences.Editor editor, String key, Object value) {
-        if (key == null || value == null) {
-            return;
-        }
+    private static void applyTypedValue(SharedPreferences.Editor editor, String key, Object value) {
         if (value instanceof String) {
             editor.putString(key, (String) value);
         } else if (value instanceof Boolean) {

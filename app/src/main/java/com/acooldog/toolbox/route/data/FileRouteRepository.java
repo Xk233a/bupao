@@ -5,6 +5,7 @@ import android.content.Context;
 import com.acooldog.toolbox.route.domain.model.RouteDefinition;
 import com.acooldog.toolbox.route.domain.model.RoutePoint;
 import com.acooldog.toolbox.route.domain.model.RouteShareInfo;
+import com.acooldog.toolbox.route.domain.repository.RouteFileId;
 import com.acooldog.toolbox.route.domain.repository.RouteRepository;
 
 import org.json.JSONException;
@@ -150,16 +151,32 @@ public final class FileRouteRepository implements RouteRepository {
      * backup exporter, which must preserve the exact bytes of each route file.
      */
     public synchronized java.util.Map<String, String> readAllRouteTexts() throws IOException {
-        ensureDirectory();
-        File[] files = routeDirectory.listFiles((dir, name) -> name.endsWith(".route.json") || name.endsWith(".json"));
+        java.util.Map<String, String> texts = new java.util.LinkedHashMap<>();
+        for (String routeId : listRouteIds()) {
+            texts.put(routeId, readRouteText(routeId));
+        }
+        return texts;
+    }
+
+    public synchronized List<String> listRouteIds() throws IOException {
+        List<String> ids = new ArrayList<>();
+        if (!routeDirectory.exists()) {
+            return ids;
+        }
+        File[] files = routeDirectory.listFiles(file -> file.getName().endsWith(".json")
+                && Files.isRegularFile(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS));
         if (files == null) {
             throw new IOException("Unable to list route directory");
         }
-        java.util.Map<String, String> texts = new java.util.LinkedHashMap<>();
         for (File file : files) {
-            texts.put(file.getName(), readRouteText(file.getName()));
+            ids.add(file.getName());
         }
-        return texts;
+        return ids;
+    }
+
+    public synchronized void validateRouteText(String routeId, String content) throws IOException {
+        checkedRouteBytes(content);
+        validatedRouteFile(routeId, content);
     }
 
     /**
@@ -169,7 +186,21 @@ public final class FileRouteRepository implements RouteRepository {
      * through the same atomic replacement and size limit as regular route saves.
      */
     public synchronized void writeRouteText(String routeId, String content) throws IOException {
+        byte[] bytes = checkedRouteBytes(content);
+        File routeFile = validatedRouteFile(routeId, content);
         ensureDirectory();
+        writeBytes(routeFile, bytes);
+    }
+
+    private File validatedRouteFile(String routeId, String content) throws IOException {
+        if (!RouteFileId.isValid(routeId)) {
+            throw new IOException("Invalid route ID");
+        }
+        File target = new File(routeDirectory, routeId);
+        if (Files.exists(target.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                && !Files.isRegularFile(target.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("Route target is not a regular file");
+        }
         File routeFile = resolveRouteFile(routeId);
         try {
             RouteDefinition decoded = routeJsonCodec.decode(
@@ -184,7 +215,7 @@ public final class FileRouteRepository implements RouteRepository {
         } catch (JSONException exception) {
             throw new IOException("Unable to parse route file", exception);
         }
-        writeText(routeFile, content);
+        return routeFile;
     }
 
     private String readRouteText(String routeId) throws IOException {
@@ -224,10 +255,21 @@ public final class FileRouteRepository implements RouteRepository {
     }
 
     private void writeText(File routeFile, String text) throws IOException {
+        writeBytes(routeFile, checkedRouteBytes(text));
+    }
+
+    private static byte[] checkedRouteBytes(String text) throws IOException {
+        if (text == null || text.length() > MAX_ROUTE_BYTES) {
+            throw new IOException("Missing or oversized route content");
+        }
         byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
         if (bytes.length > MAX_ROUTE_BYTES) {
             throw new IOException("Route file exceeds the 8 MiB limit");
         }
+        return bytes;
+    }
+
+    private void writeBytes(File routeFile, byte[] bytes) throws IOException {
         File temporary = File.createTempFile("route-", ".tmp", routeDirectory);
         try {
             try (FileOutputStream outputStream = new FileOutputStream(temporary)) {

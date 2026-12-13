@@ -7,6 +7,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
+import org.json.JSONObject;
+
 import static org.junit.Assert.*;
 
 public class BackupEnvelopeCodecTest {
@@ -82,6 +84,65 @@ public class BackupEnvelopeCodecTest {
         String json = "{\"version\":1,\"routes\":[{\"id\":\"a.json\",\"content\":\"[]\"},"
                 + "{\"id\":\"a.json\",\"content\":\"[]\"}]}";
         assertThrows(IOException.class, () -> codec.decode(json));
+    }
+
+    @Test public void envelopeCopiesInputLists() {
+        BackupEnvelope sample = sampleEnvelope();
+        List<BackupEnvelope.SettingsEntry> settings = new ArrayList<>(sample.settings);
+        List<BackupEnvelope.RouteEntry> routes = new ArrayList<>(sample.routes);
+        BackupEnvelope envelope = new BackupEnvelope(1, 0, settings, routes);
+        settings.clear();
+        routes.clear();
+        assertEquals(sample.settings, envelope.settings);
+        assertEquals(sample.routes, envelope.routes);
+        assertThrows(UnsupportedOperationException.class, envelope.settings::clear);
+        assertThrows(UnsupportedOperationException.class, envelope.routes::clear);
+    }
+
+    @Test public void acceptsIntegralDecimalsFromDesktopAndAndroidJson() throws Exception {
+        assertEquals(1, codec.decode(setting("int", "1.0")).settings.get(0).value);
+        assertEquals(1L, codec.decode(setting("long", "1.0")).settings.get(0).value);
+        assertEquals(1, BackupEnvelopeCodec.decodeTypedValue("int", 1.0, 0));
+        assertEquals(Long.MIN_VALUE, BackupEnvelopeCodec.decodeTypedValue("long", -0x1.0p63, 0));
+        assertThrows(IOException.class, () -> BackupEnvelopeCodec.decodeTypedValue("long", 0x1.0p63, 0));
+        assertThrows(IOException.class, () -> BackupEnvelopeCodec.decodeTypedValue("int", 2147483648.0, 0));
+        assertThrows(IOException.class, () -> BackupEnvelopeCodec.decodeTypedValue("int", 1.5, 0));
+    }
+
+    @Test public void rejectsNonFiniteFloatValues() {
+        for (String value : Arrays.asList("NaN", "Infinity", "-Infinity", "1e39")) {
+            assertThrows(IOException.class, () -> codec.decode(setting("float", value)));
+        }
+        for (double value : new double[]{Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY}) {
+            assertThrows(IOException.class, () -> BackupEnvelopeCodec.decodeTypedValue("float", value, 0));
+        }
+    }
+
+    @Test public void rejectsBlankDotAndControlCharacterRouteIds() {
+        for (String id : Arrays.asList(".", "..", ".json", "..json", "...json", " .json", "　.json", "a\n.json")) {
+            String text = "{\"version\":1,\"routes\":[{\"id\":" + JSONObject.quote(id) + ",\"content\":\"[]\"}]}";
+            assertThrows(id, IOException.class, () -> codec.decode(text));
+        }
+    }
+
+    @Test public void rejectsDuplicateKeysWithinSameStore() throws Exception {
+        String entry = "{\"store\":\"default\",\"key\":\"k\",\"type\":\"boolean\",\"value\":true}";
+        String prefix = "{\"version\":1,\"settings\":[";
+        assertThrows(IOException.class, () -> codec.decode(prefix + entry + "," + entry + "]}"));
+        assertEquals(2, codec.decode(prefix + entry + "," + entry.replace("default", "simulation") + "]}").settings.size());
+    }
+
+    @Test public void rejectsWrongArrayOrRouteContentTypesAndTrailingData() {
+        assertThrows(IOException.class, () -> codec.decode("{\"version\":1,\"settings\":{}}"));
+        assertThrows(IOException.class, () -> codec.decode("{\"version\":1,\"routes\":null}"));
+        assertThrows(IOException.class, () -> codec.decode(
+                "{\"version\":1,\"routes\":[{\"id\":\"a.json\",\"content\":[] }]}"));
+        assertThrows(IOException.class, () -> codec.decode("{\"version\":1} {}"));
+    }
+
+    private static String setting(String type, String value) {
+        return "{\"version\":1,\"settings\":[{\"store\":\"simulation\",\"key\":\"k\",\"type\":\""
+                + type + "\",\"value\":" + value + "}]}";
     }
 
     @Test public void decodeRejectsUnknownSettingsType() {

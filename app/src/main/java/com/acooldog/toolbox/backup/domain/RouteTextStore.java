@@ -13,5 +13,7 @@ public interface RouteTextStore {
 
     Map<String, String> readAllRouteTexts() throws IOException;
 
+    void validateRouteText(String routeId, String content) throws IOException;
+
     void writeRouteText(String routeId, String content) throws IOException;
 }

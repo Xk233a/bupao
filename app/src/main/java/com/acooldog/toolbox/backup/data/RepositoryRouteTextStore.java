@@ -4,7 +4,6 @@ import com.acooldog.toolbox.backup.domain.RouteTextStore;
 import com.acooldog.toolbox.route.data.FileRouteRepository;
 
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -21,7 +20,12 @@ public final class RepositoryRouteTextStore implements RouteTextStore {
 
     @Override
     public List<String> listRouteIds() throws IOException {
-        return new ArrayList<>(repository.readAllRouteTexts().keySet());
+        return repository.listRouteIds();
+    }
+
+    @Override
+    public void validateRouteText(String routeId, String content) throws IOException {
+        repository.validateRouteText(routeId, content);
     }
 
     @Override

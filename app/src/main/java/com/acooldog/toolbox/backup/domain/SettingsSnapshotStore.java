@@ -13,5 +13,12 @@ public interface SettingsSnapshotStore {
 
     Map<String, Object> readSnapshot() throws IOException;
 
+    default boolean includesKey(String key) {
+        return true;
+    }
+
+    default void validateSnapshot(Map<String, Object> values) throws IOException {
+    }
+
     void applySnapshot(Map<String, Object> values) throws IOException;
 }

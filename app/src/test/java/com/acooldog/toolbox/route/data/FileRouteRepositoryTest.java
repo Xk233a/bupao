@@ -170,6 +170,33 @@ public class FileRouteRepositoryTest {
         assertEquals(0, directory.list().length);
     }
 
+    @Test public void listRouteIdsReadsNamesWithoutLoadingBodies() throws Exception {
+        File route = new File(directory, "oversized.json");
+        try (java.io.RandomAccessFile file = new java.io.RandomAccessFile(route, "rw")) {
+            file.setLength(FileRouteRepository.MAX_ROUTE_BYTES + 1L);
+        }
+        assertTrue(new File(directory, "directory.json").mkdir());
+        assertTrue(new File(directory, "part.tmp").createNewFile());
+        assertEquals(java.util.Collections.singletonList("oversized.json"), repository.listRouteIds());
+        assertThrows(IOException.class, repository::readAllRouteTexts);
+    }
+
+    @Test public void validateRouteTextRejectsInvalidContentWithoutWriting() throws Exception {
+        RouteDefinition saved = repository.saveRoute("existing", points);
+        String content = repository.readAllRouteTexts().get(saved.getId());
+        repository.validateRouteText("valid.json", content);
+        assertThrows(IOException.class, () -> repository.validateRouteText("..", content));
+        assertThrows(IOException.class, () -> repository.validateRouteText(".json", content));
+        assertThrows(IOException.class, () -> repository.validateRouteText("invalid.json", "{}"));
+        assertThrows(IOException.class, () -> repository.validateRouteText("short.json", "[]"));
+        char[] multibyte = new char[FileRouteRepository.MAX_ROUTE_BYTES / 3 + 1];
+        Arrays.fill(multibyte, '路');
+        IOException oversized = assertThrows(IOException.class,
+                () -> repository.validateRouteText("huge.json", new String(multibyte)));
+        assertTrue(oversized.getMessage().contains("8 MiB"));
+        assertEquals(java.util.Collections.singletonMap(saved.getId(), content), repository.readAllRouteTexts());
+    }
+
     @Test public void writeRouteTextRejectsOversizedContent() {
         char[] characters = new char[FileRouteRepository.MAX_ROUTE_BYTES];
         java.util.Arrays.fill(characters, 'x');

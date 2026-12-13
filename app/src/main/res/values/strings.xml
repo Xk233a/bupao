@@ -88,9 +88,12 @@
     <string name="setting_backup_import_done">已导入 %1$d 条路线（覆盖 %2$d 条）与 %3$d 项设置</string>
     <string name="setting_backup_import_missing">路线引用缺失 %1$d 条：%2$s</string>
     <string name="setting_backup_export_ok">导出成功</string>
-    <string name="setting_backup_export_failed">导出失败</string>
-    <string name="setting_backup_import_failed">导入失败</string>
-    <string name="setting_backup_invalid_file">备份文件无效</string>
+    <string name="setting_backup_export_failed">导出配置失败，请检查存储空间和目标文件权限</string>
+    <string name="setting_backup_import_failed">导入未完成，部分路线或设置可能已写入</string>
+    <string name="setting_backup_invalid_file">无法读取备份，或文件内容无效、设置类型不匹配</string>
+    <string name="setting_backup_picker_failed">无法打开文件选择器</string>
+    <string name="setting_backup_in_progress">处理中…</string>
+    <string name="setting_backup_already_busy">已有配置备份操作正在进行，请稍后再试</string>
 
     <!-- 历史记录页面 -->
     <string name="history_expiration">7</string>

@@ -1,5 +1,6 @@
 package com.acooldog.toolbox.backup.domain;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -19,8 +20,8 @@ public final class BackupEnvelope {
     public BackupEnvelope(int version, long exportedAt, List<SettingsEntry> settings, List<RouteEntry> routes) {
         this.version = version;
         this.exportedAt = exportedAt;
-        this.settings = Collections.unmodifiableList(settings);
-        this.routes = Collections.unmodifiableList(routes);
+        this.settings = Collections.unmodifiableList(new ArrayList<>(settings));
+        this.routes = Collections.unmodifiableList(new ArrayList<>(routes));
     }
 
     public static final class SettingsEntry {

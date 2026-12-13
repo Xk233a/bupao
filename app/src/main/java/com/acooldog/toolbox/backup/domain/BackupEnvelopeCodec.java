@@ -1,13 +1,19 @@
 package com.acooldog.toolbox.backup.domain;
 
+import com.acooldog.toolbox.route.domain.repository.RouteFileId;
+
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
+import org.json.JSONTokener;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -62,46 +68,51 @@ public final class BackupEnvelopeCodec {
 
     public BackupEnvelope decode(String text) throws IOException {
         try {
-            JSONObject root = new JSONObject(text == null ? "" : text.trim());
-            int version = root.optInt(KEY_VERSION, -1);
+            JSONTokener input = new JSONTokener(text == null ? "" : text);
+            JSONObject root = new JSONObject(input);
+            if (input.nextClean() != 0) {
+                throw new IOException("Unexpected content after backup envelope");
+            }
+            int version = (Integer) decodeTypedValue("int", root.opt(KEY_VERSION), -1);
             if (version != BackupEnvelope.CURRENT_VERSION) {
                 throw new IOException("Unsupported backup version: " + version);
             }
             long exportedAt = root.optLong(KEY_EXPORTED_AT, 0L);
 
             List<BackupEnvelope.SettingsEntry> settings = new ArrayList<>();
-            JSONArray settingsArray = root.optJSONArray(KEY_SETTINGS);
+            Map<String, Set<String>> seenKeys = new HashMap<>();
+            JSONArray settingsArray = optionalArray(root, KEY_SETTINGS);
             if (settingsArray != null) {
                 for (int index = 0; index < settingsArray.length(); index++) {
                     JSONObject item = settingsArray.optJSONObject(index);
                     if (item == null) {
                         throw new IOException("Malformed settings entry at " + index);
                     }
-                    settings.add(decodeSettingsEntry(item, index));
+                    BackupEnvelope.SettingsEntry entry = decodeSettingsEntry(item, index);
+                    if (!seenKeys.computeIfAbsent(entry.store, store -> new HashSet<>()).add(entry.key)) {
+                        throw new IOException("Duplicate settings key at " + index);
+                    }
+                    settings.add(entry);
                 }
             }
 
             List<BackupEnvelope.RouteEntry> routes = new ArrayList<>();
             Set<String> seenIds = new HashSet<>();
-            JSONArray routesArray = root.optJSONArray(KEY_ROUTES);
+            JSONArray routesArray = optionalArray(root, KEY_ROUTES);
             if (routesArray != null) {
                 for (int index = 0; index < routesArray.length(); index++) {
                     JSONObject item = routesArray.optJSONObject(index);
                     if (item == null) {
                         throw new IOException("Malformed route entry at " + index);
                     }
-                    String id = item.optString(KEY_ID, null);
-                    if (id == null || id.isEmpty() || id.contains("/") || id.contains("\\")
-                            || !id.endsWith(".json")) {
-                        throw new IOException("Invalid route ID in backup: " + id);
+                    String id = requiredString(item, KEY_ID);
+                    if (!RouteFileId.isValid(id)) {
+                        throw new IOException("Invalid route ID at " + index);
                     }
                     if (!seenIds.add(id)) {
                         throw new IOException("Duplicate route ID in backup: " + id);
                     }
-                    if (!item.has(KEY_CONTENT)) {
-                        throw new IOException("Route entry missing content: " + id);
-                    }
-                    routes.add(new BackupEnvelope.RouteEntry(id, item.getString(KEY_CONTENT)));
+                    routes.add(new BackupEnvelope.RouteEntry(id, requiredString(item, KEY_CONTENT)));
                 }
             }
 
@@ -111,33 +122,37 @@ public final class BackupEnvelopeCodec {
         }
     }
 
+    private static JSONArray optionalArray(JSONObject object, String key) throws IOException {
+        JSONArray array = object.optJSONArray(key);
+        if (array == null && object.has(key)) {
+            throw new IOException("Expected a JSON array for " + key);
+        }
+        return array;
+    }
+
+    private static String requiredString(JSONObject object, String key) throws IOException {
+        Object value = object.opt(key);
+        if (!(value instanceof String)) {
+            throw new IOException("Expected a string for " + key);
+        }
+        return (String) value;
+    }
+
     private BackupEnvelope.SettingsEntry decodeSettingsEntry(JSONObject item, int index) throws IOException {
-        String store = item.optString(KEY_STORE, "");
+        String store = requiredString(item, KEY_STORE);
         if (!STORE_SIMULATION.equals(store) && !STORE_DEFAULT.equals(store)) {
             throw new IOException("Unknown settings store at " + index + ": " + store);
         }
-        String key = item.optString(KEY_KEY, "");
-        if (key.isEmpty()) {
-            throw new IOException("Missing settings key at " + index);
+        String key = requiredString(item, KEY_KEY);
+        if (key.trim().isEmpty() || key.codePoints().anyMatch(Character::isISOControl)) {
+            throw new IOException("Invalid settings key at " + index);
         }
-        String type = item.optString(KEY_TYPE, "");
-        if (!item.has(KEY_VALUE)) {
-            throw new IOException("Missing settings value at " + index);
-        }
-        Object raw;
-        try {
-            raw = item.get(KEY_VALUE);
-        } catch (JSONException exception) {
-            throw new IOException("Missing settings value at " + index, exception);
-        }
-        Object value = decodeTypedValue(type, raw, index);
+        String type = requiredString(item, KEY_TYPE);
+        Object value = decodeTypedValue(type, item.opt(KEY_VALUE), index);
         return new BackupEnvelope.SettingsEntry(store, key, type, value);
     }
 
-    private Object decodeTypedValue(String type, Object raw, int index) throws IOException {
-        if (raw == JSONObject.NULL) {
-            throw new IOException("Null settings value at " + index);
-        }
+    static Object decodeTypedValue(String type, Object raw, int index) throws IOException {
         switch (type) {
             case "string":
                 if (raw instanceof String) {
@@ -150,48 +165,45 @@ public final class BackupEnvelopeCodec {
                 }
                 break;
             case "int":
-                // org.json parses JSON numbers leniently (Integer / Long / BigDecimal),
-                // so numeric types accept any Number and convert via their own lens.
-                if (raw instanceof Integer) {
-                    return raw;
-                }
-                if (raw instanceof Long) {
-                    long value = (Long) raw;
-                    if (value < Integer.MIN_VALUE || value > Integer.MAX_VALUE) {
-                        throw new IOException("Value out of int range at " + index);
-                    }
+                long value = exactLong(raw, index);
+                if (value >= Integer.MIN_VALUE && value <= Integer.MAX_VALUE) {
                     return (int) value;
-                }
-                if (raw instanceof java.math.BigDecimal) {
-                    try {
-                        return ((java.math.BigDecimal) raw).intValueExact();
-                    } catch (ArithmeticException exception) {
-                        throw new IOException("Non-integral value for type int at " + index);
-                    }
                 }
                 break;
             case "long":
-                if (raw instanceof Long || raw instanceof Integer) {
-                    return ((Number) raw).longValue();
-                }
-                if (raw instanceof java.math.BigDecimal) {
-                    try {
-                        return ((java.math.BigDecimal) raw).longValueExact();
-                    } catch (ArithmeticException exception) {
-                        throw new IOException("Non-integral value for type long at " + index);
-                    }
-                }
-                break;
+                return exactLong(raw, index);
             case "float":
-                if (raw instanceof Float || raw instanceof Double
-                        || raw instanceof Integer || raw instanceof Long
-                        || raw instanceof java.math.BigDecimal) {
-                    return ((Number) raw).floatValue();
+                if (raw instanceof Number) {
+                    float floatValue = ((Number) raw).floatValue();
+                    if (Float.isFinite(floatValue)) {
+                        return floatValue;
+                    }
                 }
                 break;
             default:
                 throw new IOException("Unknown settings type at " + index + ": " + type);
         }
         throw new IOException("Value does not match declared type " + type + " at " + index);
+    }
+
+    private static long exactLong(Object raw, int index) throws IOException {
+        if (raw instanceof Integer || raw instanceof Long) {
+            return ((Number) raw).longValue();
+        }
+        if (raw instanceof Double) {
+            double value = (Double) raw;
+            // Long.MAX_VALUE rounds up to 2^63 as a double, so this bound is exclusive.
+            if (Double.isFinite(value) && Math.rint(value) == value && value >= -0x1.0p63 && value < 0x1.0p63) {
+                return (long) value;
+            }
+        }
+        if (raw instanceof BigDecimal) {
+            try {
+                return ((BigDecimal) raw).longValueExact();
+            } catch (ArithmeticException exception) {
+                throw new IOException("Expected an integer in range at " + index, exception);
+            }
+        }
+        throw new IOException("Expected an integer in range at " + index);
     }
 }

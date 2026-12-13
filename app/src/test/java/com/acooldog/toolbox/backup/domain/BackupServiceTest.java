@@ -6,7 +6,6 @@ import org.junit.Test;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -67,6 +66,23 @@ public class BackupServiceTest {
     @Test public void parseRejectsUnsupportedVersion() {
         String envelope = "{\"version\":2,\"routes\":[]}";
         assertThrows(IOException.class, () -> service.parse(envelope));
+    }
+
+    @Test public void parseRejectsBadSecondRouteBeforeAnyWrites() {
+        routeStore.rejectContent = "bad route";
+        assertThrows(IOException.class, () -> service.parse(envelope(ROUTE_A, "bad route")));
+        assertEquals(Arrays.asList("validate:a.route.json", "validate:b.route.json"), callLog);
+        assertTrue(routeStore.routes.isEmpty());
+    }
+
+    @Test public void parseValidatesAllSettingsStoresBeforeAnyWrites() {
+        defaultStore.expectedTypes.put("setting_walk", Boolean.class);
+        assertThrows(IOException.class, () -> service.parse(envelope(ROUTE_A, ROUTE_B)));
+        assertEquals(Arrays.asList("validate:a.route.json", "validate:b.route.json",
+                "validate:simulation", "validate:default"), callLog);
+        assertTrue(routeStore.routes.isEmpty());
+        assertFalse(simulationStore.applied);
+        assertFalse(defaultStore.applied);
     }
 
     @Test public void applyWritesRoutesBeforeSettings() throws Exception {
@@ -131,6 +147,18 @@ public class BackupServiceTest {
         assertTrue(result.warnings.get(0).contains("ghost.json"));
     }
 
+    @Test public void existingRoutesRemainValidReferencesAfterImport() throws Exception {
+        routeStore.routes.put("local.json", ROUTE_A);
+        String mappings = "[{\"checkpointName\":\"cp\",\"routeId\":\"local.json\"}]";
+        String envelope = "{\"version\":1,\"settings\":["
+                + "{\"store\":\"simulation\",\"key\":\"route_last_id\",\"type\":\"string\",\"value\":\"local.json\"},"
+                + "{\"store\":\"simulation\",\"key\":\"route_mystery_mappings_json\",\"type\":\"string\",\"value\":"
+                + quote(mappings) + "}]}";
+
+        assertTrue(service.apply(service.parse(envelope)).warnings.isEmpty());
+        assertEquals(ROUTE_A, routeStore.routes.get("local.json"));
+    }
+
     @Test public void applyPassesTypedValuesToStores() throws Exception {
         String envelope = "{\"version\":1,\"settings\":["
                 + "{\"store\":\"simulation\",\"key\":\"nmea_satellite_count\",\"type\":\"int\",\"value\":8},"
@@ -167,6 +195,7 @@ public class BackupServiceTest {
 
     private static final class RecordingRouteTextStore implements RouteTextStore {
         final Map<String, String> routes = new LinkedHashMap<>();
+        String rejectContent;
         private final List<String> callLog;
 
         RecordingRouteTextStore(List<String> callLog) {
@@ -181,6 +210,13 @@ public class BackupServiceTest {
             return new LinkedHashMap<>(routes);
         }
 
+        @Override public void validateRouteText(String routeId, String content) throws IOException {
+            callLog.add("validate:" + routeId);
+            if (content.equals(rejectContent)) {
+                throw new IOException("Invalid route");
+            }
+        }
+
         @Override public void writeRouteText(String routeId, String content) {
             callLog.add("write:" + routeId);
             routes.put(routeId, content);
@@ -190,6 +226,7 @@ public class BackupServiceTest {
     private static final class RecordingSettingsStore implements SettingsSnapshotStore {
         final String name;
         final Map<String, Object> values = new LinkedHashMap<>();
+        final Map<String, Class<?>> expectedTypes = new LinkedHashMap<>();
         private final List<String> callLog;
         Map<String, Object> appliedValues;
         boolean applied;
@@ -205,6 +242,15 @@ public class BackupServiceTest {
 
         @Override public Map<String, Object> readSnapshot() {
             return new LinkedHashMap<>(values);
+        }
+
+        @Override public void validateSnapshot(Map<String, Object> snapshot) throws IOException {
+            callLog.add("validate:" + name);
+            for (Map.Entry<String, Class<?>> expected : expectedTypes.entrySet()) {
+                if (!expected.getValue().isInstance(snapshot.get(expected.getKey()))) {
+                    throw new IOException("Wrong preference type");
+                }
+            }
         }
 
         @Override public void applySnapshot(Map<String, Object> snapshotValues) {
