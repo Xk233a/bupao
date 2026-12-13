@@ -29,7 +29,7 @@ jobs:
       MAPS_API_KEY: ${{ secrets.BUPAO_MAPS_API_KEY }}
       RELEASE_TAG: ${{ github.ref_name }}
       # 正式发布密钥证书 SHA-1（公开信息，用于防止用错签名）
-      EXPECTED_CERT_SHA1: 96A962793823802D21320A0DC958217BEBC0252
+      EXPECTED_CERT_SHA1: 96A962793823802D21320A0DC958217BEEBC0252
     steps:
       - name: 检出代码
         uses: actions/checkout@v4
