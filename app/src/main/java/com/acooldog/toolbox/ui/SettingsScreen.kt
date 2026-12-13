@@ -1,7 +1,11 @@
 package com.acooldog.toolbox.ui
 
+import android.content.SharedPreferences
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -12,6 +16,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.preference.PreferenceManager
 import com.acooldog.toolbox.R
+import com.acooldog.toolbox.backup.data.BackupSettingsStores
+import com.acooldog.toolbox.backup.data.BackupSettingsStores.KEY_BIKE
+import com.acooldog.toolbox.backup.data.BackupSettingsStores.KEY_LAT_MAX_OFFSET
+import com.acooldog.toolbox.backup.data.BackupSettingsStores.KEY_LOG_OFF
+import com.acooldog.toolbox.backup.data.BackupSettingsStores.KEY_LON_MAX_OFFSET
+import com.acooldog.toolbox.backup.data.BackupSettingsStores.KEY_POS_HISTORY
+import com.acooldog.toolbox.backup.data.BackupSettingsStores.KEY_RANDOM_OFFSET
+import com.acooldog.toolbox.backup.data.BackupSettingsStores.KEY_RUN
+import com.acooldog.toolbox.backup.data.BackupSettingsStores.KEY_WALK
+import com.acooldog.toolbox.backup.domain.BackupService
 import com.acooldog.toolbox.utils.GoUtils
 import kotlinx.collections.immutable.persistentListOf
 import ui.feice.mochi.basic.MochiBarIconButton
@@ -20,35 +34,56 @@ import ui.feice.mochi.basic.MochiDialogAction
 import ui.feice.mochi.basic.MochiDialogActionRole
 import ui.feice.mochi.basic.MochiDialogTextField
 import ui.feice.mochi.basic.MochiSwitch
+import ui.feice.mochi.basic.Text
 import ui.feice.mochi.icons.MochiIonicon
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.MochiListSection
 import ui.feice.mochi.navigation.MochiCompactTitleScaffold
+import ui.feice.mochi.theme.MochiTheme
 
 private data class EditingField(val key: String, val titleResId: Int)
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onOpenAbout: () -> Unit) {
+fun SettingsScreen(
+    onBack: () -> Unit,
+    onOpenAbout: () -> Unit,
+    onExport: () -> Unit,
+    onImport: () -> Unit,
+    externalRevision: Int,
+    backupBusy: Boolean,
+    pendingImport: BackupService.PendingImport?,
+    onConfirmImport: () -> Unit,
+    onCancelImport: () -> Unit,
+) {
     val context = LocalContext.current
-    val prefs = remember { PreferenceManager.getDefaultSharedPreferences(context) }
-    var revision by remember { mutableIntStateOf(0) }
-    var editing by remember { mutableStateOf<EditingField?>(null) }
+    val prefs = remember(context) { PreferenceManager.getDefaultSharedPreferences(context) }
+    var revision by remember(prefs) { mutableIntStateOf(0) }
+    DisposableEffect(prefs) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == null || BackupSettingsStores.DEFAULT_STORE_KEYS.containsKey(key)) revision++
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        revision++
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    val values = remember(prefs, revision, externalRevision) { prefs.all }
+    val canEdit = !backupBusy && pendingImport == null
+    var editing by remember(externalRevision) { mutableStateOf<EditingField?>(null) }
     var editText by remember { mutableStateOf("") }
 
     fun stringValue(key: String, defaultResId: Int): String {
-        @Suppress("UNUSED_EXPRESSION")
-        revision
-        return prefs.getString(key, context.getString(defaultResId)) ?: context.getString(defaultResId)
+        return values[key] as? String ?: context.getString(defaultResId)
     }
 
-    fun boolValue(key: String): Boolean {
-        @Suppress("UNUSED_EXPRESSION")
-        revision
-        return prefs.getBoolean(key, false)
+    fun toggle(key: String) {
+        if (!canEdit) return
+        val current = prefs.all[key] as? Boolean ?: false
+        prefs.edit().putBoolean(key, !current).apply()
     }
 
     fun startEditing(key: String, titleResId: Int, defaultResId: Int) {
-        editText = stringValue(key, defaultResId)
+        if (!canEdit) return
+        editText = prefs.all[key] as? String ?: context.getString(defaultResId)
         editing = EditingField(key, titleResId)
     }
 
@@ -63,49 +98,44 @@ fun SettingsScreen(onBack: () -> Unit, onOpenAbout: () -> Unit) {
         MochiListSection {
                 MochiListRow(
                     title = stringResource(R.string.setting_walk),
-                    value = stringValue("setting_walk", R.string.setting_walk_default),
+                    value = stringValue(KEY_WALK, R.string.setting_walk_default),
                     chevron = true,
-                    onClick = { startEditing("setting_walk", R.string.setting_walk, R.string.setting_walk_default) },
+                    onClick = { startEditing(KEY_WALK, R.string.setting_walk, R.string.setting_walk_default) },
                 )
                 MochiListRow(
                     title = stringResource(R.string.setting_run),
-                    value = stringValue("setting_run", R.string.setting_run_default),
+                    value = stringValue(KEY_RUN, R.string.setting_run_default),
                     chevron = true,
-                    onClick = { startEditing("setting_run", R.string.setting_run, R.string.setting_run_default) },
+                    onClick = { startEditing(KEY_RUN, R.string.setting_run, R.string.setting_run_default) },
                 )
                 MochiListRow(
                     title = stringResource(R.string.setting_bike),
-                    value = stringValue("setting_bike", R.string.setting_bike_default),
+                    value = stringValue(KEY_BIKE, R.string.setting_bike_default),
                     chevron = true,
-                    onClick = { startEditing("setting_bike", R.string.setting_bike, R.string.setting_bike_default) },
+                    onClick = { startEditing(KEY_BIKE, R.string.setting_bike, R.string.setting_bike_default) },
                 )
             }
             MochiListSection {
-                val randomOffset = boolValue("setting_random_offset")
+                val randomOffset = values[KEY_RANDOM_OFFSET] as? Boolean ?: false
                 MochiListRow(
                     title = stringResource(R.string.setting_random_offset),
                     subtitle = stringResource(R.string.setting_random_offset_summary),
                     trailing = {
                         MochiSwitch(
                             checked = randomOffset,
-                            onCheckedChange = {
-                                prefs.edit().putBoolean("setting_random_offset", it).apply()
-                                revision++
-                            },
+                            enabled = canEdit,
+                            onCheckedChange = { toggle(KEY_RANDOM_OFFSET) },
                         )
                     },
-                    onClick = {
-                        prefs.edit().putBoolean("setting_random_offset", !randomOffset).apply()
-                        revision++
-                    },
+                    onClick = { toggle(KEY_RANDOM_OFFSET) },
                 )
                 MochiListRow(
                     title = stringResource(R.string.setting_lat_max_offset),
-                    value = stringValue("setting_lat_max_offset", R.string.setting_random_offset_default),
+                    value = stringValue(KEY_LAT_MAX_OFFSET, R.string.setting_random_offset_default),
                     chevron = true,
                     onClick = {
                         startEditing(
-                            "setting_lat_max_offset",
+                            KEY_LAT_MAX_OFFSET,
                             R.string.setting_lat_max_offset,
                             R.string.setting_random_offset_default,
                         )
@@ -113,11 +143,11 @@ fun SettingsScreen(onBack: () -> Unit, onOpenAbout: () -> Unit) {
                 )
                 MochiListRow(
                     title = stringResource(R.string.setting_lon_max_offset),
-                    value = stringValue("setting_lon_max_offset", R.string.setting_random_offset_default),
+                    value = stringValue(KEY_LON_MAX_OFFSET, R.string.setting_random_offset_default),
                     chevron = true,
                     onClick = {
                         startEditing(
-                            "setting_lon_max_offset",
+                            KEY_LON_MAX_OFFSET,
                             R.string.setting_lon_max_offset,
                             R.string.setting_random_offset_default,
                         )
@@ -125,30 +155,41 @@ fun SettingsScreen(onBack: () -> Unit, onOpenAbout: () -> Unit) {
                 )
             }
             MochiListSection {
-                val logOff = boolValue("setting_log_off")
+                val logOff = values[KEY_LOG_OFF] as? Boolean ?: false
                 MochiListRow(
                     title = stringResource(R.string.setting_log_off),
                     trailing = {
                         MochiSwitch(
                             checked = logOff,
-                            onCheckedChange = {
-                                prefs.edit().putBoolean("setting_log_off", it).apply()
-                                revision++
-                            },
+                            enabled = canEdit,
+                            onCheckedChange = { toggle(KEY_LOG_OFF) },
                         )
                     },
-                    onClick = {
-                        prefs.edit().putBoolean("setting_log_off", !logOff).apply()
-                        revision++
-                    },
+                    onClick = { toggle(KEY_LOG_OFF) },
                 )
                 MochiListRow(
                     title = stringResource(R.string.setting_pos_history),
-                    value = stringValue("setting_pos_history", R.string.history_expiration),
+                    value = stringValue(KEY_POS_HISTORY, R.string.history_expiration),
                     chevron = true,
                     onClick = {
-                        startEditing("setting_pos_history", R.string.setting_pos_history, R.string.history_expiration)
+                        startEditing(KEY_POS_HISTORY, R.string.setting_pos_history, R.string.history_expiration)
                     },
+                )
+            }
+            MochiListSection {
+                MochiListRow(
+                    title = stringResource(R.string.setting_backup_export),
+                    subtitle = stringResource(if (backupBusy) R.string.setting_backup_in_progress else R.string.setting_backup_export_summary),
+                    chevron = true,
+                    enabled = canEdit,
+                    onClick = onExport,
+                )
+                MochiListRow(
+                    title = stringResource(R.string.setting_backup_import),
+                    subtitle = stringResource(if (backupBusy) R.string.setting_backup_in_progress else R.string.setting_backup_import_summary),
+                    chevron = true,
+                    enabled = canEdit,
+                    onClick = onImport,
                 )
             }
             MochiListSection {
@@ -166,7 +207,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenAbout: () -> Unit) {
     }
 
     val field = editing
-    if (field != null) {
+    if (field != null && canEdit) {
         MochiDialog(
             visible = true,
             onDismissRequest = { editing = null },
@@ -186,7 +227,6 @@ fun SettingsScreen(onBack: () -> Unit, onOpenAbout: () -> Unit) {
                             GoUtils.DisplayToast(context, context.getString(R.string.app_error_input_null))
                         } else {
                             prefs.edit().putString(field.key, trimmed).apply()
-                            revision++
                             editing = null
                         }
                     },
@@ -198,6 +238,51 @@ fun SettingsScreen(onBack: () -> Unit, onOpenAbout: () -> Unit) {
                 onValueChange = { editText = it },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             )
+        }
+    }
+
+    val pending = pendingImport
+    if (pending != null) {
+        val pendingLine = stringResource(
+            R.string.setting_backup_import_pending_line,
+            pending.routeCount,
+            pending.overwrittenRouteCount,
+            pending.settingsCount,
+        )
+        val missingLine = if (pending.warnings.isEmpty()) "" else "\n" + stringResource(
+            R.string.setting_backup_import_missing,
+            pending.warnings.size,
+            pending.warnings.joinToString("、"),
+        )
+        MochiDialog(
+            visible = true,
+            onDismissRequest = onCancelImport,
+            title = stringResource(R.string.setting_backup_import_title),
+            dismissOnOutsideTap = false,
+            actions = persistentListOf(
+                MochiDialogAction(
+                    label = stringResource(R.string.route_share_cancel),
+                    role = MochiDialogActionRole.Cancel,
+                    onClick = onCancelImport,
+                ),
+                MochiDialogAction(
+                    label = stringResource(R.string.setting_backup_import_confirm),
+                    role = MochiDialogActionRole.Destructive,
+                    onClick = onConfirmImport,
+                ),
+            ),
+        ) {
+            Column(modifier = androidx.compose.ui.Modifier.fillMaxWidth()) {
+                Text(
+                    text = stringResource(R.string.setting_backup_import_warning),
+                    color = MochiTheme.colorScheme.error,
+                )
+                Text(
+                    text = pendingLine + missingLine,
+                    style = MochiTheme.textStyles.footnote,
+                    color = MochiTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

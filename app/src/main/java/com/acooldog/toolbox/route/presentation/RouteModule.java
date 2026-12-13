@@ -2,6 +2,8 @@ package com.acooldog.toolbox.route.presentation;
 
 import android.content.Context;
 
+import com.acooldog.toolbox.backup.data.RepositoryRouteTextStore;
+import com.acooldog.toolbox.backup.domain.RouteTextStore;
 import com.acooldog.toolbox.route.data.FileRouteRepository;
 import com.acooldog.toolbox.route.domain.repository.RouteRepository;
 import com.acooldog.toolbox.route.domain.usecase.CreateRouteSimulationEngineUseCase;
@@ -14,6 +16,8 @@ import com.acooldog.toolbox.route.domain.usecase.UpdateRouteUseCase;
 public final class RouteModule {
     private static volatile RouteModule instance;
 
+    private final RouteRepository routeRepository;
+    private final RouteTextStore routeTextStore;
     private final GetRoutesUseCase getRoutesUseCase;
     private final SaveRouteUseCase saveRouteUseCase;
     private final UpdateRouteUseCase updateRouteUseCase;
@@ -22,7 +26,9 @@ public final class RouteModule {
     private final CreateRouteSimulationEngineUseCase createRouteSimulationEngineUseCase;
 
     private RouteModule(Context context) {
-        RouteRepository routeRepository = new FileRouteRepository(context.getApplicationContext());
+        FileRouteRepository fileRouteRepository = new FileRouteRepository(context.getApplicationContext());
+        routeRepository = fileRouteRepository;
+        routeTextStore = new RepositoryRouteTextStore(fileRouteRepository);
         getRoutesUseCase = new GetRoutesUseCase(routeRepository);
         saveRouteUseCase = new SaveRouteUseCase(routeRepository);
         updateRouteUseCase = new UpdateRouteUseCase(routeRepository);
@@ -64,5 +70,13 @@ public final class RouteModule {
 
     public CreateRouteSimulationEngineUseCase createRouteSimulationEngineUseCase() {
         return createRouteSimulationEngineUseCase;
+    }
+
+    /**
+     * Raw-text access to the route repository for the backup feature; the same
+     * repository instance as the route use cases.
+     */
+    public RouteTextStore routeTextStore() {
+        return routeTextStore;
     }
 }

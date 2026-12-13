@@ -103,14 +103,15 @@ public final class RouteRunViewModel extends AndroidViewModel {
         switchSimulationRoute(routeDefinition, RouteSimulationEngine.EntryPolicy.NEAREST_POINT);
     }
 
-    public void switchSimulationRoute(RouteDefinition routeDefinition, RouteSimulationEngine.EntryPolicy policy) {
+    public boolean switchSimulationRoute(RouteDefinition routeDefinition, RouteSimulationEngine.EntryPolicy policy) {
         if (routeDefinition == null || simulationEngine == null || simulationEngine.isFinished()) {
-            return;
+            return false;
         }
         simulationEngine.switchRoute(routeDefinition, policy);
         syncActiveRouteFromEngine();
         updateTransitionState();
         updateSimulationAvailability();
+        return true;
     }
 
     public void enqueueSimulationRoute(RouteDefinition routeDefinition) {

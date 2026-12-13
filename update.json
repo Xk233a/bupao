@@ -1,6 +1,6 @@
 {
-  "version": "v3.0.0",
-  "name": "不跑 v3.0.0",
-  "body": "应用更名为「不跑」并启用新图标；界面全部统一为 mochi 规范：地图页搜索、地图类型、提示与完成弹窗全部改为 mochi 组件，修复控件相互重叠；新增关于页（含源码仓库地址）。",
+  "version": "v3.1.0",
+  "name": "不跑 v3.1.0",
+  "body": "新增设置页配置与路线一键导出/导入（支持 SAF 与导入前全量预检）；路线模拟参数新增“神秘功能”（低功耗离线 OCR 自动平滑切线与回切，支持双端去噪归一化完全匹配与运行诊断面板）；补充文档与构建验证流程。",
   "download_url": "https://github.com/Xk233a/bupao/releases/latest/download/PaDouBuPao_arm64-v8a_release.apk"
 }

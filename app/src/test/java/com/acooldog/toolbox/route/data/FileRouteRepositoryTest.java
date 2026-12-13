@@ -131,6 +131,90 @@ public class FileRouteRepositoryTest {
         assertTrue(route.getFile().getName().getBytes(StandardCharsets.UTF_8).length < 255);
     }
 
+    @Test public void readAllRouteTextsReturnsRawFileContent() throws Exception {
+        RouteDefinition saved = repository.saveRoute("raw", points);
+        java.util.Map<String, String> texts = repository.readAllRouteTexts();
+        assertEquals(1, texts.size());
+        String content = texts.get(saved.getId());
+        assertNotNull(content);
+        assertArrayEquals(
+                Files.readAllBytes(saved.getFile().toPath()),
+                content.getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Test public void writeRouteTextCreatesFileWithByteFidelity() throws Exception {
+        String handwritten = "{\"name\":\"手写路线\",\"createdAt\":1,\"updatedAt\":2,\"points\":["
+                + "{\"bdLongitude\":116.4,\"bdLatitude\":39.9,\"wgsLongitude\":116.39,\"wgsLatitude\":39.89,\"altitude\":50},"
+                + "{\"bdLongitude\":116.41,\"bdLatitude\":39.91,\"wgsLongitude\":116.40,\"wgsLatitude\":39.90,\"altitude\":51}]}";
+        repository.writeRouteText("handwritten.route.json", handwritten);
+        java.util.Map<String, String> texts = repository.readAllRouteTexts();
+        assertEquals(handwritten, texts.get("handwritten.route.json"));
+        RouteDefinition decoded = repository.getRoute("handwritten.route.json");
+        assertEquals("手写路线", decoded.getName());
+    }
+
+    @Test public void writeRouteTextOverwritesExistingRoute() throws Exception {
+        RouteDefinition saved = repository.saveRoute("replaced", points);
+        String replacement = "{\"name\":\"新内容\",\"createdAt\":5,\"updatedAt\":6,\"points\":["
+                + "{\"bdLongitude\":116.4,\"bdLatitude\":39.9,\"wgsLongitude\":116.39,\"wgsLatitude\":39.89,\"altitude\":50},"
+                + "{\"bdLongitude\":116.42,\"bdLatitude\":39.92,\"wgsLongitude\":116.41,\"wgsLatitude\":39.91,\"altitude\":52}]}";
+        repository.writeRouteText(saved.getId(), replacement);
+        assertEquals(replacement, repository.readAllRouteTexts().get(saved.getId()));
+        assertEquals("新内容", repository.getRoute(saved.getId()).getName());
+        assertEquals(1, directory.list().length);
+    }
+
+    @Test public void writeRouteTextRejectsInvalidContentWithoutWriting() {
+        assertThrows(IOException.class, () -> repository.writeRouteText("bad.json", "{not json"));
+        assertThrows(IOException.class, () -> repository.writeRouteText("short.json", "{\"points\":[]}"));
+        assertEquals(0, directory.list().length);
+    }
+
+    @Test public void listRouteIdsReadsNamesWithoutLoadingBodies() throws Exception {
+        File route = new File(directory, "oversized.json");
+        try (java.io.RandomAccessFile file = new java.io.RandomAccessFile(route, "rw")) {
+            file.setLength(FileRouteRepository.MAX_ROUTE_BYTES + 1L);
+        }
+        assertTrue(new File(directory, "directory.json").mkdir());
+        assertTrue(new File(directory, "part.tmp").createNewFile());
+        assertEquals(java.util.Collections.singletonList("oversized.json"), repository.listRouteIds());
+        assertThrows(IOException.class, repository::readAllRouteTexts);
+    }
+
+    @Test public void validateRouteTextRejectsInvalidContentWithoutWriting() throws Exception {
+        RouteDefinition saved = repository.saveRoute("existing", points);
+        String content = repository.readAllRouteTexts().get(saved.getId());
+        repository.validateRouteText("valid.json", content);
+        assertThrows(IOException.class, () -> repository.validateRouteText("..", content));
+        assertThrows(IOException.class, () -> repository.validateRouteText(".json", content));
+        assertThrows(IOException.class, () -> repository.validateRouteText("invalid.json", "{}"));
+        assertThrows(IOException.class, () -> repository.validateRouteText("short.json", "[]"));
+        char[] multibyte = new char[FileRouteRepository.MAX_ROUTE_BYTES / 3 + 1];
+        Arrays.fill(multibyte, '路');
+        IOException oversized = assertThrows(IOException.class,
+                () -> repository.validateRouteText("huge.json", new String(multibyte)));
+        assertTrue(oversized.getMessage().contains("8 MiB"));
+        assertEquals(java.util.Collections.singletonMap(saved.getId(), content), repository.readAllRouteTexts());
+    }
+
+    @Test public void writeRouteTextRejectsOversizedContent() {
+        char[] characters = new char[FileRouteRepository.MAX_ROUTE_BYTES];
+        java.util.Arrays.fill(characters, 'x');
+        assertThrows(IOException.class, () -> repository.writeRouteText("huge.json", new String(characters)));
+        assertEquals(0, directory.list().length);
+    }
+
+    @Test public void writeRouteTextRejectsInvalidIds() throws Exception {
+        File outside = temporary.newFile("outside.json");
+        Files.write(outside.toPath(), "private".getBytes(StandardCharsets.UTF_8));
+        RouteDefinition saved = repository.saveRoute("kept", points);
+        String content = new String(Files.readAllBytes(saved.getFile().toPath()), StandardCharsets.UTF_8);
+        assertThrows(IOException.class, () -> repository.writeRouteText("../outside.json", content));
+        assertThrows(IOException.class, () -> repository.writeRouteText("noextension", content));
+        assertTrue(outside.exists());
+        assertEquals("private", new String(Files.readAllBytes(outside.toPath()), StandardCharsets.UTF_8));
+    }
+
     private ByteArrayInputStream input(String content) {
         return new ByteArrayInputStream(content.getBytes(StandardCharsets.UTF_8));
     }

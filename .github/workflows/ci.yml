@@ -18,9 +18,32 @@ jobs:
   build:
     name: 编译与单测
     runs-on: ubuntu-latest
+    env:
+      # 百度地图 AK 经 Secrets 注入，build.gradle 的 readLocalConfig 会兜底读环境变量
+      MAPS_API_KEY: ${{ secrets.BUPAO_MAPS_API_KEY }}
     steps:
       - name: 检出代码
         uses: actions/checkout@v4
+
+      - name: 注入测试签名（keystore 经 Secrets 解码，debug/release 统一用固定章）
+        env:
+          KEYSTORE_B64: ${{ secrets.BUPAO_CI_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.BUPAO_CI_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.BUPAO_CI_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.BUPAO_CI_KEY_ALIAS }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "未配置签名密钥 Secrets，跳过签名注入（产物为默认签名/未签名）"
+            exit 0
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > ci-keystore.jks
+          cat > signing.properties <<EOF
+          STORE_FILE=ci-keystore.jks
+          STORE_PASSWORD=$STORE_PASSWORD
+          KEY_ALIAS=$KEY_ALIAS
+          KEY_PASSWORD=$KEY_PASSWORD
+          EOF
+          echo "签名配置已生成：debug/release 将使用固定测试章"
 
       - name: 配置 JDK 17
         uses: actions/setup-java@v4
@@ -37,7 +60,7 @@ jobs:
       - name: 运行 JVM 单元测试
         run: ./gradlew :app:testDebugUnitTest --stacktrace
 
-      - name: 编译 Release（验证 R8 与资源收缩，产物未签名）
+      - name: 编译 Release（验证 R8 与资源收缩，产物用测试章签名）
         run: ./gradlew :app:assembleRelease --stacktrace
 
       - name: 上传 Debug APK
@@ -48,10 +71,10 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: 上传 Release APK（未签名，仅供检查）
+      - name: 上传 Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: bupao-release-apk-unsigned
+          name: bupao-release-apk
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 7

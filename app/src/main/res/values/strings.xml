@@ -76,6 +76,25 @@
     <string name="setting_author">开发者</string>
     <string name="setting_group_sys">系统</string>
 
+    <!-- 配置导出/导入 -->
+    <string name="setting_backup_export">导出配置</string>
+    <string name="setting_backup_export_summary">导出设置、参数与全部路线为单个 JSON 文件</string>
+    <string name="setting_backup_import">导入配置</string>
+    <string name="setting_backup_import_summary">从备份 JSON 全局覆盖设置与路线</string>
+    <string name="setting_backup_import_title">导入配置</string>
+    <string name="setting_backup_import_warning">警告：导入将全局覆盖当前设置与参数，同名路线文件将被覆盖。该操作不可撤销，请谨慎确认。</string>
+    <string name="setting_backup_import_confirm">确认导入</string>
+    <string name="setting_backup_import_pending_line">路线 %1$d 条（将覆盖 %2$d 条）· 设置项 %3$d 项</string>
+    <string name="setting_backup_import_done">已导入 %1$d 条路线（覆盖 %2$d 条）与 %3$d 项设置</string>
+    <string name="setting_backup_import_missing">路线引用缺失 %1$d 条：%2$s</string>
+    <string name="setting_backup_export_ok">导出成功</string>
+    <string name="setting_backup_export_failed">导出配置失败，请检查存储空间和目标文件权限</string>
+    <string name="setting_backup_import_failed">导入未完成，部分路线或设置可能已写入</string>
+    <string name="setting_backup_invalid_file">无法读取备份，或文件内容无效、设置类型不匹配</string>
+    <string name="setting_backup_picker_failed">无法打开文件选择器</string>
+    <string name="setting_backup_in_progress">处理中…</string>
+    <string name="setting_backup_already_busy">已有配置备份操作正在进行，请稍后再试</string>
+
     <!-- 历史记录页面 -->
     <string name="history_expiration">7</string>
     <string name="history_location_default_name">地图位置</string>
@@ -380,4 +399,37 @@
     <string name="about_repo">源码仓库</string>
     <string name="about_repo_url" translatable="false">https://github.com/Xk233a/bupao</string>
     <string name="about_repo_footer">本应用开源，欢迎提交 Issue 与 PR。</string>
+    <!-- 神秘功能（定向打卡自动切线彩蛋） -->
+    <string name="route_settings_letter_mystery">神</string>
+    <string name="route_mystery_title">神秘功能</string>
+    <string name="route_mystery_subtitle">为特定app准备的彩蛋</string>
+    <string name="route_mystery_enable_label">开启神秘功能</string>
+    <string name="route_mystery_entry_policy_label">切线入口策略（对所有路线生效）</string>
+    <string name="route_mystery_entry_policy_nearest">就近点切入（推荐）</string>
+    <string name="route_mystery_entry_policy_start">从起点切入</string>
+    <string name="route_mystery_entry_policy_help">就近点切入：从距离当前位置最近的路线点平滑过渡进入；从起点切入：始终平滑过渡到目标路线的起点开始。</string>
+    <string name="route_mystery_mappings_title">打卡点与路线映射</string>
+    <string name="route_mystery_mappings_empty">暂未配置打卡点映射，点击下方按钮添加。</string>
+    <string name="route_mystery_mappings_help">说明：1. 采用完全匹配（自动忽略空格、字母大小写、全半角及 /、· 等常见分隔符，不做模糊包含匹配），请填写打卡点完整原名，不要包含括号内的距离文字（如“（距你xx米）”）；2. 打卡点完成变为“已打卡”或出现“待分配”后，将自动平滑切回启动模拟时的初始路线；3. 运行时请确保悬浮窗不要遮挡屏幕下方 1/4 的打卡点区域。</string>
+    <string name="route_mystery_add_mapping">添加打卡点映射</string>
+    <string name="route_mystery_edit_mapping_title">编辑打卡点映射</string>
+    <string name="route_mystery_add_mapping_title">添加打卡点映射</string>
+    <string name="route_mystery_checkpoint_hint">输入打卡点完整名称（如：图书馆门口台阶处）</string>
+    <string name="route_mystery_select_route_label">选择对应已录入路线</string>
+    <string name="route_mystery_no_routes_available">暂无已录入路线，请先在路线绘制或路线库中保存路线</string>
+    <string name="route_mystery_checkpoint_empty">请输入打卡点名称</string>
+    <string name="route_mystery_checkpoint_duplicate">该打卡点已配置，将覆盖原有映射</string>
+    <string name="route_mystery_route_missing">对应路线已删除（请重新选择）</string>
+    <string name="route_mystery_delete">删除</string>
+    <string name="route_mystery_edit">编辑</string>
+    <string name="route_mystery_projection_prompt">需要授予屏幕画面读取权限以启用神秘功能</string>
+    <string name="route_mystery_projection_denied">未授予屏幕读取权限，本次模拟已跳过神秘功能自动切线</string>
+    <string name="route_mystery_projection_stopped">屏幕读取会话已结束，神秘功能自动切线已暂停</string>
+    <string name="route_mystery_switched_to_checkpoint">神秘功能：已识别“%1$s”，平滑切换至路线“%2$s”</string>
+    <string name="route_mystery_returned_initial">神秘功能：“%1$s”已打卡，自动平滑切回初始路线“%2$s”</string>
+    <string name="route_mystery_notification_channel">神秘功能屏幕识别</string>
+    <string name="route_mystery_notification_title">神秘功能运行中</string>
+    <string name="route_mystery_notification_text">正在低频监听底部打卡点区域并按配置自动平滑切线</string>
+    <string name="route_mystery_refresh_diagnostic">刷新状态</string>
+    <string name="route_mystery_diagnostic_summary">运行诊断 · %1$s（%2$s） · %3$s · %4$s\nOCR：%5$s\n待打卡：%6$s　已打卡：%7$s\n判断：%8$s\n最近动作：%9$s\n更新：%10$s</string>
 </resources>

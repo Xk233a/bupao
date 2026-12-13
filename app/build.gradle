@@ -58,8 +58,8 @@ android {
         applicationId "com.xkstudio.bupao"
         minSdkVersion 28
         targetSdkVersion 36
-        versionCode 30000
-        versionName 'v3.0.0' // https://semver.org/lang/zh-CN/
+        versionCode 30100
+        versionName 'v3.1.0' // https://semver.org/lang/zh-CN/
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         resourceConfigurations += ['zh', 'zh-rCN', 'en', 'en-rUS']
         ndk {
@@ -172,6 +172,7 @@ dependencies {
     implementation 'com.google.android.material:material:1.7.0'
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
     implementation 'com.elvishew:xlog:1.11.1'
+    implementation 'com.google.mlkit:text-recognition-chinese:16.0.1'
     implementation 'io.noties.markwon:core:4.6.2'
 
     // Compose + mochi UI
