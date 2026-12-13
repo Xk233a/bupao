@@ -26,6 +26,8 @@ import com.acooldog.toolbox.backup.data.BackupSettingsStores.KEY_RANDOM_OFFSET
 import com.acooldog.toolbox.backup.data.BackupSettingsStores.KEY_RUN
 import com.acooldog.toolbox.backup.data.BackupSettingsStores.KEY_WALK
 import com.acooldog.toolbox.backup.domain.BackupService
+import com.acooldog.toolbox.ui.theme.PREF_APPEARANCE_MODE
+import com.acooldog.toolbox.ui.theme.PREF_APPEARANCE_MONET
 import com.acooldog.toolbox.utils.GoUtils
 import kotlinx.collections.immutable.persistentListOf
 import ui.feice.mochi.basic.MochiBarIconButton
@@ -34,6 +36,7 @@ import ui.feice.mochi.basic.MochiDialogAction
 import ui.feice.mochi.basic.MochiDialogActionRole
 import ui.feice.mochi.basic.MochiDialogTextField
 import ui.feice.mochi.basic.MochiSwitch
+import ui.feice.mochi.basic.MochiToastState
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.icons.MochiIonicon
 import ui.feice.mochi.list.MochiListRow
@@ -43,10 +46,15 @@ import ui.feice.mochi.theme.MochiTheme
 
 private data class EditingField(val key: String, val titleResId: Int)
 
+private const val APPEARANCE_SYSTEM = "system"
+private const val APPEARANCE_LIGHT = "light"
+private const val APPEARANCE_DARK = "dark"
+
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
     onOpenAbout: () -> Unit,
+    toastState: MochiToastState,
     onExport: () -> Unit,
     onImport: () -> Unit,
     externalRevision: Int,
@@ -60,7 +68,9 @@ fun SettingsScreen(
     var revision by remember(prefs) { mutableIntStateOf(0) }
     DisposableEffect(prefs) {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == null || BackupSettingsStores.DEFAULT_STORE_KEYS.containsKey(key)) revision++
+            if (key == null || BackupSettingsStores.DEFAULT_STORE_KEYS.containsKey(key)
+                || key == PREF_APPEARANCE_MODE || key == PREF_APPEARANCE_MONET
+            ) revision++
         }
         prefs.registerOnSharedPreferenceChangeListener(listener)
         revision++
@@ -70,6 +80,7 @@ fun SettingsScreen(
     val canEdit = !backupBusy && pendingImport == null
     var editing by remember(externalRevision) { mutableStateOf<EditingField?>(null) }
     var editText by remember { mutableStateOf("") }
+    var appearanceDialogVisible by remember { mutableStateOf(false) }
 
     fun stringValue(key: String, defaultResId: Int): String {
         return values[key] as? String ?: context.getString(defaultResId)
@@ -96,6 +107,32 @@ fun SettingsScreen(
         },
     ) {
         MochiListSection {
+                val appearanceMode = values[PREF_APPEARANCE_MODE] as? String ?: APPEARANCE_SYSTEM
+                val monet = values[PREF_APPEARANCE_MONET] as? Boolean ?: true
+                MochiListRow(
+                    title = stringResource(R.string.setting_appearance_mode),
+                    value = stringResource(
+                        when (appearanceMode) {
+                            APPEARANCE_LIGHT -> R.string.setting_appearance_light
+                            APPEARANCE_DARK -> R.string.setting_appearance_dark
+                            else -> R.string.setting_appearance_system
+                        }
+                    ),
+                    chevron = true,
+                    onClick = { appearanceDialogVisible = true },
+                )
+                MochiListRow(
+                    title = stringResource(R.string.setting_appearance_monet),
+                    trailing = {
+                        MochiSwitch(
+                            checked = monet,
+                            onCheckedChange = { prefs.edit().putBoolean(PREF_APPEARANCE_MONET, it).apply() },
+                        )
+                    },
+                    onClick = { prefs.edit().putBoolean(PREF_APPEARANCE_MONET, !monet).apply() },
+                )
+            }
+            MochiListSection {
                 MochiListRow(
                     title = stringResource(R.string.setting_walk),
                     value = stringValue(KEY_WALK, R.string.setting_walk_default),
@@ -224,7 +261,7 @@ fun SettingsScreen(
                     onClick = {
                         val trimmed = editText.trim()
                         if (trimmed.isEmpty()) {
-                            GoUtils.DisplayToast(context, context.getString(R.string.app_error_input_null))
+                            toastState.show(context.getString(R.string.app_error_input_null))
                         } else {
                             prefs.edit().putString(field.key, trimmed).apply()
                             editing = null
@@ -237,6 +274,39 @@ fun SettingsScreen(
                 value = editText,
                 onValueChange = { editText = it },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            )
+        }
+    }
+
+    MochiDialog(
+        visible = appearanceDialogVisible,
+        onDismissRequest = { appearanceDialogVisible = false },
+        title = stringResource(R.string.setting_appearance_mode),
+        actions = persistentListOf(
+            MochiDialogAction(
+                label = stringResource(R.string.route_share_cancel),
+                role = MochiDialogActionRole.Cancel,
+                onClick = { appearanceDialogVisible = false },
+            ),
+        ),
+    ) {
+        val current = values[PREF_APPEARANCE_MODE] as? String ?: APPEARANCE_SYSTEM
+        listOf(
+            APPEARANCE_SYSTEM to R.string.setting_appearance_system,
+            APPEARANCE_LIGHT to R.string.setting_appearance_light,
+            APPEARANCE_DARK to R.string.setting_appearance_dark,
+        ).forEach { (mode, labelRes) ->
+            MochiListRow(
+                title = stringResource(labelRes),
+                trailing = {
+                    if (mode == current) {
+                        MochiIonicon("checkmark", tint = MochiTheme.colorScheme.primary)
+                    }
+                },
+                onClick = {
+                    prefs.edit().putString(PREF_APPEARANCE_MODE, mode).apply()
+                    appearanceDialogVisible = false
+                },
             )
         }
     }

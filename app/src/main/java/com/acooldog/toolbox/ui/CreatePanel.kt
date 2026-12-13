@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -153,11 +152,15 @@ private fun CreateTopPanel(state: CreatePanelState) {
 private fun CreateBottomPanel(state: CreatePanelState) {
     val colors = MochiTheme.colorScheme
     val textStyles = MochiTheme.textStyles
+    MochiListCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+    ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(colors.surface, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
-            .padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 16.dp)
+            .padding(16.dp)
     ) {
         if (state.closeVisible) {
             MochiButton(
@@ -229,6 +232,7 @@ private fun CreateBottomPanel(state: CreatePanelState) {
                 Text(stringResource(R.string.route_save_button))
             }
         }
+    }
     }
 }
 

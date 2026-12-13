@@ -25,6 +25,7 @@ import ui.feice.mochi.basic.MochiDialogAction
 import ui.feice.mochi.basic.MochiDialogActionRole
 import ui.feice.mochi.basic.MochiEmptyState
 import ui.feice.mochi.basic.MochiSearchBar
+import ui.feice.mochi.basic.MochiToastState
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.icons.MochiIonicon
 import ui.feice.mochi.list.MochiListRow
@@ -39,6 +40,7 @@ import java.util.Locale
 @Composable
 fun RouteLibraryScreen(
     viewModel: RouteListViewModel,
+    toastState: MochiToastState,
     deleteTarget: RouteDefinition?,
     onBack: () -> Unit,
     onImport: () -> Unit,
@@ -61,14 +63,14 @@ fun RouteLibraryScreen(
 
     LaunchedEffect(message) {
         if (message != 0) {
-            GoUtils.DisplayToast(context, context.getString(message))
+            toastState.show(context.getString(message))
             viewModel.consumeMessage()
         }
     }
 
     LaunchedEffect(batchMessage) {
         batchMessage?.let {
-            GoUtils.DisplayToast(context, it)
+            toastState.show(it)
             viewModel.consumeBatchMessage()
         }
     }

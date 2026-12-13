@@ -9,9 +9,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.annotation.StringRes
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import com.acooldog.toolbox.backup.BackupCoordinator
@@ -20,12 +22,16 @@ import com.acooldog.toolbox.ui.SettingsScreen
 import com.acooldog.toolbox.ui.theme.PaodouTheme
 import com.acooldog.toolbox.utils.GoUtils
 import com.elvishew.xlog.XLog
+import ui.feice.mochi.basic.MochiToastHost
+import ui.feice.mochi.basic.MochiToastState
+import ui.feice.mochi.basic.rememberMochiToastState
 import ui.feice.mochi.utils.mochiEnableEdgeToEdge
 
 class SettingsActivity : ComponentActivity() {
     private val coordinatorDelegate = lazy { BackupCoordinator(this) }
     private val coordinator by coordinatorDelegate
     private val backupModel: SettingsBackupViewModel by viewModels()
+    private var toastState by mutableStateOf<MochiToastState?>(null)
 
     private val exportLauncher = registerForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -50,12 +56,15 @@ class SettingsActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             PaodouTheme {
+                val state = rememberMochiToastState()
+                SideEffect { toastState = state }
+                MochiToastHost(state)
                 val notice = backupModel.notice
                 LaunchedEffect(notice) {
                     if (!isFinishing && !isDestroyed && notice != null) {
                         backupModel.clearNotice()
                         when (notice) {
-                            is BackupNotice.Message -> GoUtils.DisplayToast(this@SettingsActivity, getString(notice.resId))
+                            is BackupNotice.Message -> toastState?.show(getString(notice.resId))
                             is BackupNotice.Imported -> showImportResult(notice.result)
                         }
                     }
@@ -63,6 +72,7 @@ class SettingsActivity : ComponentActivity() {
                 SettingsScreen(
                     onBack = { finish() },
                     onOpenAbout = { startActivity(Intent(this, AboutActivity::class.java)) },
+                    toastState = state,
                     onExport = { launchPicker { exportLauncher.launch("bupao_backup.json") } },
                     onImport = { launchPicker { importLauncher.launch(arrayOf("application/json", "*/*")) } },
                     externalRevision = backupModel.settingsRevision,
@@ -91,7 +101,7 @@ class SettingsActivity : ComponentActivity() {
         } catch (exception: RuntimeException) {
             XLog.e("Unable to launch backup document picker", exception)
             backupModel.onPickerResult()
-            GoUtils.DisplayToast(this, getString(R.string.setting_backup_picker_failed))
+            toastState?.show(getString(R.string.setting_backup_picker_failed))
         }
     }
 
@@ -107,7 +117,7 @@ class SettingsActivity : ComponentActivity() {
             result.warnings.size,
             result.warnings.joinToString("、"),
         )
-        GoUtils.DisplayToast(this, base + missing)
+        toastState?.show(base + missing)
     }
 }
 

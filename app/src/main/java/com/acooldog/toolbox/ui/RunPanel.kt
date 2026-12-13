@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -48,6 +47,7 @@ import ui.feice.mochi.basic.MochiSwitch
 import ui.feice.mochi.basic.MochiTextField
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.icons.MochiIonicon
+import ui.feice.mochi.shape.G2PillShape
 import ui.feice.mochi.list.MochiListCard
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.theme.MochiTheme
@@ -103,11 +103,15 @@ fun RunPanel(state: RunPanelState) {
     val dragThresholdPx = with(LocalDensity.current) { 24.dp.toPx() }
     var dragAccum by remember { mutableFloatStateOf(0f) }
 
+    MochiListCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+    ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(colors.surface, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
-            .padding(start = 16.dp, end = 16.dp, bottom = 14.dp)
+            .padding(16.dp)
     ) {
         Row(
             modifier = Modifier
@@ -138,7 +142,7 @@ fun RunPanel(state: RunPanelState) {
             Box(
                 Modifier
                     .size(width = 48.dp, height = 4.dp)
-                    .background(colors.onSurfaceVariant.copy(alpha = 0.4f), RoundedCornerShape(2.dp))
+                    .background(colors.onSurfaceVariant.copy(alpha = 0.4f), G2PillShape)
             )
             MochiIconButton(
                 onClick = { state.onCollapseToggle?.run() },
@@ -381,6 +385,7 @@ fun RunPanel(state: RunPanelState) {
                 }
             }
         }
+    }
     }
 
     MochiDialog(

@@ -7,4 +7,9 @@
     <string name="about_title">About</string>
     <string name="about_repo">Source repository</string>
     <string name="about_repo_footer">This app is open source. Issues and pull requests are welcome.</string>
+    <string name="setting_appearance_mode">Appearance</string>
+    <string name="setting_appearance_system">Follow system</string>
+    <string name="setting_appearance_light">Light</string>
+    <string name="setting_appearance_dark">Dark</string>
+    <string name="setting_appearance_monet">Wallpaper colors</string>
 </resources>

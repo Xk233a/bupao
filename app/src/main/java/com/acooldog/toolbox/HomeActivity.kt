@@ -10,9 +10,14 @@ import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import ui.feice.mochi.basic.MochiToastHost
+import ui.feice.mochi.basic.MochiToastState
+import ui.feice.mochi.basic.rememberMochiToastState
 import ui.feice.mochi.utils.mochiEnableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
@@ -31,6 +36,7 @@ class HomeActivity : ComponentActivity() {
     private lateinit var sharedPreferences: SharedPreferences
     private val okHttpClient = OkHttpClient()
     private var updateCheckInFlight = false
+    private var toastState by mutableStateOf<MochiToastState?>(null)
 
     private var mockReady by mutableStateOf(false)
     private var locationGranted by mutableStateOf(false)
@@ -42,7 +48,7 @@ class HomeActivity : ComponentActivity() {
     ) { results ->
         refreshMockStatus()
         if (results.values.any { !it }) {
-            GoUtils.DisplayToast(this, getString(R.string.app_error_permission))
+            toastState?.show(getString(R.string.app_error_permission))
         }
     }
 
@@ -55,6 +61,9 @@ class HomeActivity : ComponentActivity() {
         checkReleaseUpdate(manual = false)
         setContent {
             PaodouTheme {
+                val state = rememberMochiToastState()
+                SideEffect { toastState = state }
+                MochiToastHost(state)
                 HomeScreen(
                     mockReady = mockReady,
                     locationGranted = locationGranted,
@@ -136,10 +145,10 @@ class HomeActivity : ComponentActivity() {
             if (!UpdateCheckPolicy.shouldCheck(System.currentTimeMillis(), lastCheck)) return
         }
         if (!GoUtils.isNetworkAvailable(this)) {
-            if (manual) GoUtils.DisplayToast(this, getString(R.string.app_error_network))
+            if (manual) toastState?.show(getString(R.string.app_error_network))
             return
         }
-        if (manual) GoUtils.DisplayToast(this, getString(R.string.update_checking))
+        if (manual) toastState?.show(getString(R.string.update_checking))
         updateCheckInFlight = true
         checkingUpdate = true
         ioExecutor.execute {
@@ -148,7 +157,7 @@ class HomeActivity : ComponentActivity() {
                 val releaseInfo = checker.fetchLatestRelease()
                 if (releaseInfo == null) {
                     if (manual) {
-                        runOnUiThread { GoUtils.DisplayToast(this, getString(R.string.update_check_failed)) }
+                        runOnUiThread { toastState?.show(getString(R.string.update_check_failed)) }
                     }
                     return@execute
                 }
@@ -156,7 +165,7 @@ class HomeActivity : ComponentActivity() {
                 val ignoredTag = sharedPreferences.getString(PREF_IGNORED_RELEASE, "")
                 if (!checker.isNewerThan(releaseInfo.tagName, currentVersion)) {
                     if (manual) {
-                        runOnUiThread { GoUtils.DisplayToast(this, getString(R.string.update_last)) }
+                        runOnUiThread { toastState?.show(getString(R.string.update_last)) }
                     }
                     return@execute
                 }
@@ -165,7 +174,7 @@ class HomeActivity : ComponentActivity() {
             } catch (exception: Exception) {
                 if (manual) {
                     runOnUiThread {
-                        GoUtils.DisplayToast(this, buildDetailedToast(R.string.update_check_failed, exception))
+                        toastState?.show(buildDetailedToast(R.string.update_check_failed, exception))
                     }
                 }
             } finally {

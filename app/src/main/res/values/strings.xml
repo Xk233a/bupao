@@ -432,4 +432,9 @@
     <string name="route_mystery_notification_text">正在低频监听底部打卡点区域并按配置自动平滑切线</string>
     <string name="route_mystery_refresh_diagnostic">刷新状态</string>
     <string name="route_mystery_diagnostic_summary">运行诊断 · %1$s（%2$s） · %3$s · %4$s\nOCR：%5$s\n待打卡：%6$s　已打卡：%7$s\n判断：%8$s\n最近动作：%9$s\n更新：%10$s</string>
+    <string name="setting_appearance_mode">深浅模式</string>
+    <string name="setting_appearance_system">跟随系统</string>
+    <string name="setting_appearance_light">浅色</string>
+    <string name="setting_appearance_dark">深色</string>
+    <string name="setting_appearance_monet">壁纸动态取色</string>
 </resources>
