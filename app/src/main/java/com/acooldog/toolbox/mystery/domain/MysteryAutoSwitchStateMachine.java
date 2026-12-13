@@ -1,7 +1,9 @@
 package com.acooldog.toolbox.mystery.domain;
 
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -12,7 +14,7 @@ public final class MysteryAutoSwitchStateMachine {
     private final int requiredStableFrames;
     private String activeCheckpointName;
     private String activeTargetRouteId;
-    private final Set<String> handledCompletedCheckpoints = new HashSet<>();
+    private final Map<String, String> handledCompletedCheckpoints = new HashMap<>();
     private MysteryRouteSwitchAction pendingAction;
     private int pendingFrames;
     private String lastDecision;
@@ -42,34 +44,39 @@ public final class MysteryAutoSwitchStateMachine {
             return skip("未识别到定向打卡卡片");
         }
 
-        Set<String> completedNames = new HashSet<>();
+        String activeKey = MysteryFeatureConfig.normalizeForMatch(activeCheckpointName);
+        Set<String> completedKeys = new HashSet<>();
         for (String checkpoint : snapshot.getCompletedCheckpoints()) {
-            completedNames.add(checkpoint.trim());
+            String key = MysteryFeatureConfig.normalizeForMatch(checkpoint);
+            if (!key.isEmpty()) {
+                completedKeys.add(key);
+            }
         }
         MysteryRouteSwitchAction candidate = null;
         boolean matchedCompletedCheckpoint = false;
         for (String checkpoint : snapshot.getActiveCheckpoints()) {
-            String name = checkpoint.trim();
-            String routeId = config.findRouteIdForCheckpoint(name);
-            if (routeId == null) {
+            CheckpointRouteMapping mapping = config.findMappingForCheckpoint(checkpoint);
+            if (mapping == null) {
                 continue;
             }
-            if (completedNames.contains(name) || handledCompletedCheckpoints.contains(name)) {
+            String name = mapping.getCheckpointName();
+            String key = MysteryFeatureConfig.normalizeForMatch(name);
+            if (completedKeys.contains(key) || handledCompletedCheckpoints.containsKey(key)) {
                 matchedCompletedCheckpoint = true;
                 continue;
             }
-            if (name.equals(activeCheckpointName)) {
+            if (key.equals(activeKey)) {
                 clearPending();
-                return skip("已处理当前打卡点「" + name + "」，等待完成");
+                return skip("已处理当前打卡点「" + activeCheckpointName + "」，等待完成");
             }
             candidate = new MysteryRouteSwitchAction(
-                    MysteryRouteSwitchAction.Type.SWITCH_TO_CHECKPOINT, routeId, name,
+                    MysteryRouteSwitchAction.Type.SWITCH_TO_CHECKPOINT, mapping.getRouteId(), name,
                     config.getEntryPolicy(), "Assigned checkpoint matched a configured route");
             break;
         }
 
         boolean activeCompleted = activeCheckpointName != null
-                && (completedNames.contains(activeCheckpointName) || snapshot.hasPendingAllocation());
+                && (completedKeys.contains(activeKey) || snapshot.hasPendingAllocation());
         if (candidate == null && activeCompleted && initialRouteId != null) {
             candidate = new MysteryRouteSwitchAction(
                     MysteryRouteSwitchAction.Type.RETURN_TO_INITIAL, initialRouteId,
@@ -95,7 +102,7 @@ public final class MysteryAutoSwitchStateMachine {
         }
 
         if (activeCompleted) {
-            handledCompletedCheckpoints.add(activeCheckpointName);
+            handledCompletedCheckpoints.put(activeKey, activeCheckpointName);
         }
         if (candidate.getType() == MysteryRouteSwitchAction.Type.SWITCH_TO_CHECKPOINT) {
             activeCheckpointName = candidate.getCheckpointName();
@@ -151,7 +158,7 @@ public final class MysteryAutoSwitchStateMachine {
     }
 
     public synchronized Set<String> getHandledCompletedCheckpoints() {
-        return Collections.unmodifiableSet(new HashSet<>(handledCompletedCheckpoints));
+        return Collections.unmodifiableSet(new HashSet<>(handledCompletedCheckpoints.values()));
     }
 
     private boolean confirm(MysteryRouteSwitchAction candidate) {

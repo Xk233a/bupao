@@ -410,7 +410,7 @@
     <string name="route_mystery_entry_policy_help">就近点切入：从距离当前位置最近的路线点平滑过渡进入；从起点切入：始终平滑过渡到目标路线的起点开始。</string>
     <string name="route_mystery_mappings_title">打卡点与路线映射</string>
     <string name="route_mystery_mappings_empty">暂未配置打卡点映射，点击下方按钮添加。</string>
-    <string name="route_mystery_mappings_help">说明：1. 采用完全匹配（仅忽略首尾空格），请填写打卡点完整原名，不要包含括号内的距离文字（如“（距你xx米）”）；2. 打卡点完成变为“已打卡”或出现“待分配”后，将自动平滑切回启动模拟时的初始路线；3. 运行时请确保悬浮窗不要遮挡屏幕下方 1/4 的打卡点区域。</string>
+    <string name="route_mystery_mappings_help">说明：1. 采用完全匹配（自动忽略空格、字母大小写、全半角及 /、· 等常见分隔符，不做模糊包含匹配），请填写打卡点完整原名，不要包含括号内的距离文字（如“（距你xx米）”）；2. 打卡点完成变为“已打卡”或出现“待分配”后，将自动平滑切回启动模拟时的初始路线；3. 运行时请确保悬浮窗不要遮挡屏幕下方 1/4 的打卡点区域。</string>
     <string name="route_mystery_add_mapping">添加打卡点映射</string>
     <string name="route_mystery_edit_mapping_title">编辑打卡点映射</string>
     <string name="route_mystery_add_mapping_title">添加打卡点映射</string>

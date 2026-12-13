@@ -98,12 +98,36 @@ public class CheckpointTextParserTest {
     }
 
     @Test
+    public void noisyCheckpointNameSupportsIconFallbackAndCompletedStatus() {
+        String ocrName = "女生宿舍JAVA2/门口";
+        MysteryFeatureConfig config = new MysteryFeatureConfig(true, MysteryEntryPolicy.NEAREST_POINT,
+                Collections.singletonList(new CheckpointRouteMapping("女生宿舍JAVA2门口", "dorm")));
+        CheckpointTextParser configuredParser = new CheckpointTextParser(config);
+
+        for (String icon : Arrays.asList("O", "◎")) {
+            CheckpointCardSnapshot active = configuredParser.parse(Collections.singletonList(
+                    block(icon + ocrName + "(距你80米)", 20, 20, 24)));
+            assertTrue(active.isRecognizedRunCard());
+            assertEquals(Collections.singletonList(ocrName), active.getActiveCheckpoints());
+            assertEquals("dorm", config.findRouteIdForCheckpoint(active.getActiveCheckpoints().get(0)));
+        }
+
+        CheckpointCardSnapshot completed = configuredParser.parse(Arrays.asList(
+                block(ocrName, 20, 20, 24), block("已打卡", 400, 20, 24)));
+        assertTrue(completed.isRecognizedRunCard());
+        assertEquals(Collections.singletonList(ocrName), completed.getCompletedCheckpoints());
+        assertTrue(completed.getActiveCheckpoints().isEmpty());
+    }
+
+    @Test
     public void preservesInternalSpacingWhenJoiningOcrFragments() {
         CheckpointTextParser configuredParser = new CheckpointTextParser(new MysteryFeatureConfig(
                 true, MysteryEntryPolicy.NEAREST_POINT, Collections.singletonList(
                         new CheckpointRouteMapping("C++教学楼", "route"))));
         List<OcrTextElement> name = Arrays.asList(block("C++", 20, 20, 24), block("教学楼", 140, 20, 24));
-        assertFalse(configuredParser.parse(name).isRecognizedRunCard());
+        CheckpointCardSnapshot withoutDistance = configuredParser.parse(name);
+        assertTrue(withoutDistance.isRecognizedRunCard());
+        assertEquals(Collections.singletonList("C++ 教学楼"), withoutDistance.getActiveCheckpoints());
 
         CheckpointCardSnapshot snapshot = configuredParser.parse(Arrays.asList(name.get(0), name.get(1),
                 block("(距你50米", 260, 20, 24)));

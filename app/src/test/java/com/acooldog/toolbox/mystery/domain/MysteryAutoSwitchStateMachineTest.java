@@ -9,6 +9,7 @@ import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 
@@ -89,6 +90,27 @@ public class MysteryAutoSwitchStateMachineTest {
         assertEquals(Set.of(LIBRARY), machine.getHandledCompletedCheckpoints());
         assertNone(machine.onSnapshot(completed));
         assertNone(machine.onSnapshot(completed));
+    }
+
+    @Test
+    public void ocrNameVariantsSwitchWithConfiguredNameAndReturnAfterCompletion() {
+        String dorm = "女生宿舍JAVA2门口";
+        String ocrName = "女生宿舍JAVA2/门口";
+        String route = "dorm-route";
+        MysteryAutoSwitchStateMachine machine = new MysteryAutoSwitchStateMachine(INITIAL,
+                config(MysteryEntryPolicy.NEAREST_POINT, new CheckpointRouteMapping(dorm, route)));
+
+        assertNone(machine.onSnapshot(active("女生宿舍ＪＡＶＡ２·门口")));
+        assertSwitch(machine.onSnapshot(active(ocrName)), route, dorm);
+        assertEquals(dorm, machine.getActiveCheckpointName());
+
+        assertNone(machine.onSnapshot(completed("女生宿舍JAVA1门口")));
+        assertNone(machine.onSnapshot(completed(ocrName)));
+        assertReturn(machine.onSnapshot(completed(dorm)), INITIAL, dorm);
+        assertNull(machine.getActiveCheckpointName());
+        assertEquals(Collections.singleton(dorm), machine.getHandledCompletedCheckpoints());
+        assertNone(machine.onSnapshot(active(ocrName)));
+        assertNone(machine.onSnapshot(active(dorm)));
     }
 
     @Test

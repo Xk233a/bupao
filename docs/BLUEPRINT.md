@@ -345,7 +345,7 @@ NFC 领域层已经拆出读取、解析、发送三个接口。
 ### 2.12 神秘功能（离线 OCR 自动平滑切线）
 
 - 入口：路线模拟页「参数」弹窗中的 `section_settings_mystery`（名称“神秘功能”，副标题“为特定app准备的彩蛋”，字母导航 `神`），由 `mystery/ui/MysterySettingsSectionController` 独立管理开关、全局切线入口策略（`NEAREST_POINT` / `ROUTE_START`）、映射列表增删改与实时运行诊断面板；配置通过 `mystery/ui/MysteryPrefsBridge` 读写 `SimulationPrefsStore`。
-- 领域层（`mystery/domain/`，纯 Java 零 Android 依赖，兼容 Android ICU 正则与 API 28）：`CheckpointTextParser` 按视觉行聚类 OCR 文本块，清洗距离后缀与左侧图标误识，识别待分配/未打卡/已打卡状态；`MysteryAutoSwitchStateMachine` 以严格完全匹配（仅去首尾空白）+ 2 帧稳定防抖驱动切线与自动回切启动模拟时的初始路线。
+- 领域层（`mystery/domain/`，纯 Java 零 Android 依赖，兼容 Android ICU 正则与 API 28）：`CheckpointTextParser` 按视觉行聚类 OCR 文本块，清洗距离后缀与左侧图标误识，识别待分配/未打卡/已打卡状态；`MysteryAutoSwitchStateMachine` 以去噪归一化完全匹配（两端对称忽略空白、大小写、全半角及常见杂散分隔符，不做包含匹配）+ 2 帧稳定防抖驱动切线与自动回切启动模拟时的初始路线。
 - 采集与 OCR 服务（`mystery/service/`）：`MysteryScreenMonitorService` 每 2.5s 采样一次（宽 ≤ 1080px 偶数对齐、仅裁剪底部 62%~96% 卡片区域，监听单应用录屏可见性变化），经 `MysteryFrameDiffFilter`（`64×16` 灰度差分 + 暗屏跳过 + 15s 兜底刷新）节流后交捆绑版 ML Kit 离线中文 OCR（无需 Google Play）识别，并向 `XLog` 输出 `[Mystery]` 诊断日志。
 - 运行编排（`mystery/runtime/MysteryRuntimeController`）：协调 `MediaProjection` 授权、服务启停、热更新、防自动切线触发手动重置及切线调用。
 

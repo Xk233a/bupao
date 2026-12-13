@@ -11,6 +11,7 @@ import static org.junit.Assert.assertTrue;
 import org.junit.Test;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 public class MysteryDomainModelsTest {
@@ -89,18 +90,61 @@ public class MysteryDomainModelsTest {
     }
 
     @Test
-    public void checkpointLookupIsTrimmedExactAndCaseSensitive() {
-        MysteryFeatureConfig config = new MysteryFeatureConfig(true, null, List.of(
-                new CheckpointRouteMapping(" 图书馆 ", "library"),
-                new CheckpointRouteMapping("Library Gate", "english")));
+    public void checkpointLookupNormalizesBothSidesAndPreservesConfiguredName() {
+        CheckpointRouteMapping dorm = new CheckpointRouteMapping("女生宿舍JAVA2门口", "dorm");
+        CheckpointRouteMapping gate = new CheckpointRouteMapping("Ｌｉｂｒａｒｙ・Gate", "gate");
+        MysteryFeatureConfig config = new MysteryFeatureConfig(true, null, Arrays.asList(dorm, gate));
 
+        for (String name : Arrays.asList("女生宿舍JAVA2/门口", "女生宿舍Java2 门口",
+                "女生宿舍ＪＡＶＡ２·门口", " 女生宿舍\u00A0JAVA2／\u3000门口 ")) {
+            assertSame(name, dorm, config.findMappingForCheckpoint(name));
+            assertEquals(name, "dorm", config.findRouteIdForCheckpoint(name));
+        }
+        assertSame(gate, config.findMappingForCheckpoint("library gate"));
+        assertEquals("女生宿舍JAVA2门口", dorm.getCheckpointName());
+        assertEquals("Ｌｉｂｒａｒｙ・Gate", gate.getCheckpointName());
+    }
+
+    @Test
+    public void checkpointLookupPreservesMeaningfulSymbolsAndRequiresTheWholeName() {
+        MysteryFeatureConfig config = new MysteryFeatureConfig(true, null, Arrays.asList(
+                new CheckpointRouteMapping("女生宿舍JAVA2门口", "dorm"),
+                new CheckpointRouteMapping("C++教学楼", "teaching"),
+                new CheckpointRouteMapping("1#楼（南门）", "building"),
+                new CheckpointRouteMapping("图书馆门口台阶处", "library")));
+
+        assertEquals("teaching", config.findRouteIdForCheckpoint("Ｃ＋＋ 教学楼"));
+        assertEquals("building", config.findRouteIdForCheckpoint("１＃楼(南门)"));
+        assertEquals("a&b", MysteryFeatureConfig.normalizeForMatch("Ａ＆Ｂ"));
+        for (String name : Arrays.asList("女生宿舍JAVA1门口", "C教学楼", "1楼(南门)", "图书馆")) {
+            assertNull(name, config.findMappingForCheckpoint(name));
+        }
+    }
+
+    @Test
+    public void noiseOnlyNamesNeverMatchEvenWithIdenticalConfiguredText() {
+        String separators = "/\\|-_·•・.,、'\"‘’“”~:;：；。—–";
+        MysteryFeatureConfig config = new MysteryFeatureConfig(true, null, Arrays.asList(
+                new CheckpointRouteMapping(separators, "noise"),
+                new CheckpointRouteMapping("图书馆", "library")));
+
+        assertEquals("", MysteryFeatureConfig.normalizeForMatch(null));
+        assertEquals("", MysteryFeatureConfig.normalizeForMatch(separators));
         assertEquals("library", config.findRouteIdForCheckpoint(" 图书馆 "));
-        assertEquals("english", config.findRouteIdForCheckpoint("Library Gate"));
         assertNull(config.findRouteIdForCheckpoint("图书馆门口台阶处"));
-        assertNull(config.findRouteIdForCheckpoint("library gate"));
-        assertNull(config.findRouteIdForCheckpoint("Library  Gate"));
-        assertNull(config.findRouteIdForCheckpoint(null));
-        assertNull(config.findRouteIdForCheckpoint("  "));
+        for (String name : Arrays.asList(null, "", "\t\u00A0\u3000", separators, " ／ · — ")) {
+            assertNull(config.findMappingForCheckpoint(name));
+        }
+    }
+
+    @Test
+    public void exactTextWinsOverEarlierNormalizedMatch() {
+        CheckpointRouteMapping first = new CheckpointRouteMapping("Library Gate", "first");
+        CheckpointRouteMapping exact = new CheckpointRouteMapping("library-gate", "exact");
+        MysteryFeatureConfig config = new MysteryFeatureConfig(true, null, Arrays.asList(first, exact));
+
+        assertSame(exact, config.findMappingForCheckpoint("library-gate"));
+        assertSame(first, config.findMappingForCheckpoint("library/gate"));
     }
 
     @Test
