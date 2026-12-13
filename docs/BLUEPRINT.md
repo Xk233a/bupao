@@ -2,7 +2,7 @@
 
 ## 0. 阅读说明
 
-源码结论以当前工作区实现为依据，调研日期为 2026-12-09，Git 基线为 `3ae1d8c`。文件行号对应本次工作区。文中的调研过程记录由主会话提供，源码只能证明实现行为。后续定位时可同时使用文件路径和函数名。
+源码结论以当前工作区实现为依据，调研日期为 2026-12-09，Git 基线为 `3ae1d8c`。文件行号对应本次工作区。文中的调研过程记录由主会话提供，源码只能证明实现行为。后续定位时可同时使用文件路径和函数名。神秘功能模块补充更新于 2026-12-13（基线 `0308e7e`，已完成 Android 15 真机验证）。
 
 本文把结论分成三类。
 
@@ -22,6 +22,7 @@
 - 路线模拟页为 `RouteRunActivity`。见 [app/src/main/AndroidManifest.xml:86](../app/src/main/AndroidManifest.xml:86)。
 - 路线库页为 `RouteActivity`。见 [app/src/main/AndroidManifest.xml:93](../app/src/main/AndroidManifest.xml:93)。
 - 位置注入服务为 `ServiceGo`，声明为位置类型前台服务。见 [app/src/main/AndroidManifest.xml:63](../app/src/main/AndroidManifest.xml:63)。
+- 神秘功能截屏监控服务为 `MysteryScreenMonitorService`，声明为 `foregroundServiceType="mediaProjection"`，与 `ServiceGo` 独立解耦。见 `app/src/main/AndroidManifest.xml`。
 
 ### 1.2 实际分层
 
@@ -64,6 +65,15 @@ RouteRunActivity -> SendNfcPayloadUseCase -> AndroidNfcPayloadDispatcher
 外部 NDEF Intent -> AndroidNfcPayloadReader -> NfcPayloadParser（已实现，当前无已注册入口）
 ```
 
+神秘功能是一条独立旁路。
+
+```text
+MysteryScreenMonitorService (mediaProjection + 离线 ML Kit 中文 OCR)
+  -> MysteryMonitorBridge (单进程事件桥 + 诊断快照)
+  -> MysteryRuntimeController -> CheckpointTextParser + MysteryAutoSwitchStateMachine
+  -> RouteRunViewModel.switchSimulationRoute -> RouteSimulationEngine
+```
+
 ### 1.3 线程和状态边界
 
 - Android 页面回调、`LiveData` 更新、地图覆盖物更新和 Compose 状态更新主要发生在主线程。
@@ -71,6 +81,7 @@ RouteRunActivity -> SendNfcPayloadUseCase -> AndroidNfcPayloadDispatcher
 - `RouteCreateActivity` 的普通路线保存在按钮回调中同步调用 ViewModel；共享上传使用单线程 executor。见 [app/src/main/java/com/acooldog/toolbox/RouteCreateActivity.java:1095](../app/src/main/java/com/acooldog/toolbox/RouteCreateActivity.java:1095) 和 [app/src/main/java/com/acooldog/toolbox/RouteCreateActivity.java:1196](../app/src/main/java/com/acooldog/toolbox/RouteCreateActivity.java:1196)。
 - `RouteRunActivity` 的共享网络请求和铃声扫描使用单线程 executor，模拟 tick 使用主线程 `Handler`，因为 `RouteRunViewModel` 的 `simulationRunnable` 在主线程推进引擎。见 [app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:151](../app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:151) 和 [app/src/main/java/com/acooldog/toolbox/route/presentation/RouteRunViewModel.java:41](../app/src/main/java/com/acooldog/toolbox/route/presentation/RouteRunViewModel.java:41)。
 - `ServiceGo` 自己建立名为 `ServiceGoLocation` 的前台优先级 `HandlerThread`，周期性向系统测试 provider 注入位置。见 [app/src/main/java/com/acooldog/toolbox/service/ServiceGo.java:212](../app/src/main/java/com/acooldog/toolbox/service/ServiceGo.java:212)。
+- `MysteryScreenMonitorService` 使用独立后台 `HandlerThread`（`mystery-screen-monitor`）执行低频局部截屏、帧差分过滤与离线 OCR，结果经 `MysteryMonitorBridge` 通过主线程 `Handler` 回调给 `MysteryRuntimeController`；`RouteRunActivity` 使用 `observeForever` 保持后台运行状态同步并在 `onDestroy` 移除。
 
 ## 2. 模块地图
 
@@ -242,6 +253,7 @@ NMEA 由 `CompleteNmeaGenerator` 生成 GPRMC、GPGGA、GPGSV、GPGSA 和 GPVTG�
 - NMEA 卫星数、信号质量、HDOP、位置更新间隔、网络 provider 开关。
 - 完成待确认状态、悬浮窗开关、悬浮窗比例和按钮尺寸。
 - 当前 NFC 配置和 JSON 字符串形式的 NFC 配置列表。
+- 神秘功能总开关（`route_mystery_enabled`）、切线入口策略（`route_mystery_entry_policy`，默认 `nearest_point`）与 JSON 数组形式的打卡点→路线映射（`route_mystery_mappings_json`）。
 
 字段定义见 [app/src/main/java/com/acooldog/toolbox/config/SimulationPrefsStore.java:29](../app/src/main/java/com/acooldog/toolbox/config/SimulationPrefsStore.java:61)。读取时对频率、数值范围和部分历史值做归一化，见 [app/src/main/java/com/acooldog/toolbox/config/SimulationPrefsStore.java:69](../app/src/main/java/com/acooldog/toolbox/config/SimulationPrefsStore.java:203) 和 [app/src/main/java/com/acooldog/toolbox/config/SimulationPrefsStore.java:403](../app/src/main/java/com/acooldog/toolbox/config/SimulationPrefsStore.java:435)。
 
@@ -317,6 +329,14 @@ NFC 领域层已经拆出读取、解析、发送三个接口。
 `GiteeReleaseChecker` 的类名没有反映当前实现。源码实际先请求 GitHub latest release API，失败后请求 GitHub 仓库中的 `update.json`。下载地址只接受 GitHub releases 路径下的 `.apk`。见 [app/src/main/java/com/acooldog/toolbox/update/GiteeReleaseChecker.java:15](../app/src/main/java/com/acooldog/toolbox/update/GiteeReleaseChecker.java:19) 和 [app/src/main/java/com/acooldog/toolbox/update/GiteeReleaseChecker.java:27](../app/src/main/java/com/acooldog/toolbox/update/GiteeReleaseChecker.java:49)。
 
 首页成功取得新版本后，根据用户忽略的 tag 决定是否显示弹窗，下载按钮通过 `ACTION_VIEW` 打开下载地址。见 [app/src/main/java/com/acooldog/toolbox/HomeActivity.kt:131](../app/src/main/java/com/acooldog/toolbox/HomeActivity.kt:177)。
+
+
+### 2.12 神秘功能（离线 OCR 自动平滑切线）
+
+- 入口：路线模拟页「参数」弹窗中的 `section_settings_mystery`（名称“神秘功能”，副标题“为特定app准备的彩蛋”，字母导航 `神`），由 `mystery/ui/MysterySettingsSectionController` 独立管理开关、全局切线入口策略（`NEAREST_POINT` / `ROUTE_START`）、映射列表增删改与实时运行诊断面板；配置通过 `mystery/ui/MysteryPrefsBridge` 读写 `SimulationPrefsStore`。
+- 领域层（`mystery/domain/`，纯 Java 零 Android 依赖，兼容 Android ICU 正则与 API 28）：`CheckpointTextParser` 按视觉行聚类 OCR 文本块，清洗距离后缀与左侧图标误识，识别待分配/未打卡/已打卡状态；`MysteryAutoSwitchStateMachine` 以严格完全匹配（仅去首尾空白）+ 2 帧稳定防抖驱动切线与自动回切启动模拟时的初始路线。
+- 采集与 OCR 服务（`mystery/service/`）：`MysteryScreenMonitorService` 每 2.5s 采样一次（宽 ≤ 1080px 偶数对齐、仅裁剪底部 62%~96% 卡片区域，监听单应用录屏可见性变化），经 `MysteryFrameDiffFilter`（`64×16` 灰度差分 + 暗屏跳过 + 15s 兜底刷新）节流后交捆绑版 ML Kit 离线中文 OCR（无需 Google Play）识别，并向 `XLog` 输出 `[Mystery]` 诊断日志。
+- 运行编排（`mystery/runtime/MysteryRuntimeController`）：协调 `MediaProjection` 授权、服务启停、热更新、防自动切线触发手动重置及切线调用。
 
 ## 3. 关键流程执行路径
 
@@ -477,6 +497,22 @@ simulateCampusRunEntry（当前无调用方）[app/src/main/java/com/acooldog/to
 
 上述 payload 构造及排队逻辑存在，但 `simulateCampusRunEntry()` 当前没有 UI 回调调用方；因此整条校园跑 NFC 配置流程不是已接通的用户流程。`dispatchNfcPayload()` 有调用方关系，但现有调用点都属于未接通的校园跑延迟路径。`AndroidNfcPayloadDispatcher` 的 NDEF 和 URL fallback 行为是已实现的平台适配。外部 NDEF 读取同样只有 reader/parser/use case 实现，Manifest 没有相应 Activity 或 intent-filter，也没有 reader/use case 调用方。证据见 [app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:720](../app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:728)、[app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:848](../app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:862)、[app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:870](../app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:877)、[app/src/main/java/com/acooldog/toolbox/nfc/data/AndroidNfcPayloadDispatcher.java:18](../app/src/main/java/com/acooldog/toolbox/nfc/data/AndroidNfcPayloadDispatcher.java:69)、[app/src/main/java/com/acooldog/toolbox/nfc/domain/ReadNfcPayloadUseCase.java:5](../app/src/main/java/com/acooldog/toolbox/nfc/domain/ReadNfcPayloadUseCase.java:17) 和 [app/src/main/AndroidManifest.xml:68](../app/src/main/AndroidManifest.xml:108)。
 
+
+### 3.9 神秘功能自动平滑切线
+
+```text
+启动模拟
+  -> MysteryRuntimeController.onSimulationStarting
+  -> 请求 MediaProjection 授权
+  -> 启动 MysteryScreenMonitorService
+  -> 低频裁剪 + MysteryFrameDiffFilter + ML Kit OCR
+  -> MysteryMonitorBridge 回主线程
+  -> CheckpointTextParser.parse
+  -> MysteryAutoSwitchStateMachine.onSnapshot
+  -> RouteRunViewModel.switchSimulationRoute
+     （命中打卡点切向目标路线；变为“已打卡”或出现“待分配”自动平滑切回初始路线）
+```
+
 ## 4. 数据流与存储格式
 
 ### 4.1 路线 JSON
@@ -517,10 +553,11 @@ simulateCampusRunEntry（当前无调用方）[app/src/main/java/com/acooldog/to
 | 本地路线 | `getExternalFilesDir("routes")` 或 `filesDir/routes` | `FileRouteRepository.writeText` | `FileRouteRepository.getRoutes/readRoute` |
 | 模拟参数 | SharedPreferences `simulation_prefs_store` | `SimulationPrefsStore.save*` | `SimulationPrefsStore.get*` |
 | NFC 配置列表 | `simulation_prefs_store` 中的 `nfc_saved_configs` JSON 字符串 | `persistSavedNfcConfigs` | `getSavedNfcConfigs` |
+| 神秘功能配置 | `simulation_prefs_store` 中的 `route_mystery_enabled`（总开关）、`route_mystery_entry_policy`（入口策略，默认 `nearest_point`）、`route_mystery_mappings_json`（打卡点→路线映射 JSON 数组） | `MysteryPrefsBridge` 写入 `SimulationPrefsStore` | `MysteryPrefsBridge` 读取 `SimulationPrefsStore` |
 | 内部账号 | SharedPreferences `internal_auth_store` | `InternalAuthStore.saveSession` | `getToken/getProfile` |
 | 自动更新状态 | 默认 SharedPreferences | `HomeActivity` 直接 `putLong/putString` | `HomeActivity` 直接读取 |
 | 隐私路线预览 | 仅内存中的 `RouteDefinition`；其 `file` 字段指向 `cacheDir/shared_preview_{id}.route.json`，当前方法不写该文件 | `RouteRunActivity.loadSharedRouteForSimulation` | 当前 Activity 内存中的 `RouteDefinition` |
-| 日志 | `getExternalFilesDir("Logs")/跑都不跑.log` | `GoApplication.initXlog` | 未发现业务读取 |
+| 日志 | `getExternalFilesDir("Logs")/跑都不跑.log` | `GoApplication.initXlog` | 未发现业务读取；其中含神秘功能 `[Mystery]` 诊断日志 |
 
 日志路径和清理策略见 [app/src/main/java/com/acooldog/toolbox/GoApplication.java:51](../app/src/main/java/com/acooldog/toolbox/GoApplication.java:81)。FileProvider 只暴露 `files/routes` 和 `external-files/routes`，见 [app/src/main/res/xml/provider_paths.xml:1](../app/src/main/res/xml/provider_paths.xml:4)。
 
@@ -555,6 +592,8 @@ simulateCampusRunEntry（当前无调用方）[app/src/main/java/com/acooldog/to
 
 Release 开启 R8 压缩和资源收缩，Debug 只有在两个本地测试模块都存在时才启用 `ENABLE_ALGORITHM_TEST=true`。见 [app/build.gradle:79](../app/build.gradle:105)。
 
+神秘功能新增捆绑版离线中文 OCR 依赖 `com.google.mlkit:text-recognition-chinese:16.0.1`，本地 TFLite 模型随 APK 打包，无需 Google Play。
+
 百度地图、百度安全码和共享后端 URL 的取值优先级是 `local.properties`、Gradle project property、环境变量，空值使用默认空字符串。见 [app/build.gradle:5](../app/build.gradle:5)。配置模板见 [local.properties.example:1](../local.properties.example:1)。调研时目录检查确认当前工作区缺少 `local.properties`、`signing.properties`、`algorithm-test-kit` 和 `sensor-test-engine`。
 
 ### 5.3 可执行命令
@@ -579,8 +618,9 @@ Release 开启 R8 压缩和资源收缩，Debug 只有在两个本地测试模�
 - 路线 JSON 文件的重复命名、重命名、导入、非法坐标、8 MiB 限制、路径穿越和符号链接。`failedReplacementPreservesOriginalAndCleansTemporaryFiles` 测试使用超长路线名触发写入大小限制，并未直接模拟文件系统原子移动失败。见 [app/src/test/java/com/acooldog/toolbox/route/data/FileRouteRepositoryTest.java:18](../app/src/test/java/com/acooldog/toolbox/route/data/FileRouteRepositoryTest.java:132) 和 [app/src/test/java/com/acooldog/toolbox/route/data/FileRouteRepositoryTest.java:112](../app/src/test/java/com/acooldog/toolbox/route/data/FileRouteRepositoryTest.java:120)。
 - 路线编辑算法的均匀插点、直角平滑、投影插点和关键点保护。见 [app/src/test/java/com/acooldog/toolbox/route/domain/service/RouteEditUtilsTest.java:13](../app/src/test/java/com/acooldog/toolbox/route/domain/service/RouteEditUtilsTest.java:85)。
 - 更新检查的版本比较、回退 manifest、可信下载地址和 24 小时节流。见 [app/src/test/java/com/acooldog/toolbox/update/GiteeReleaseCheckerTest.java:10](../app/src/test/java/com/acooldog/toolbox/update/GiteeReleaseCheckerTest.java:46) 和 [app/src/test/java/com/acooldog/toolbox/update/UpdateCheckPolicyTest.java:6](../app/src/test/java/com/acooldog/toolbox/update/UpdateCheckPolicyTest.java:18)。
+- 神秘功能领域层：`app/src/test/java/com/acooldog/toolbox/mystery/domain/` 下的 `CheckpointTextParserTest`、`MysteryAutoSwitchStateMachineTest`、`MysteryDomainModelsTest` 三个 JVM 单元测试类。
 
-未发现覆盖 `ServiceGo`、`RouteRunActivity`、`RouteCreateActivity`、NFC Android Intent、共享 API 真正网络交互、悬浮窗和 Compose UI 的自动化测试。
+未发现覆盖 `ServiceGo`、`RouteRunActivity`、`RouteCreateActivity`、NFC Android Intent、共享 API 真正网络交互、悬浮窗和 Compose UI 的自动化测试。`MysteryScreenMonitorService` 与神秘功能运行时控制器同样无自动化测试，但已通过真机验证。
 
 ## 7. 风险与改进点
 
@@ -643,6 +683,7 @@ Release 开启 R8 压缩和资源收缩，Debug 只有在两个本地测试模�
 | NFC 标签没有自动读取 | `AndroidNfcPayloadReader.java`、`ReadNfcPayloadUseCase.java` | `AndroidManifest.xml`、全仓库调用检索 |
 | 更新检查异常 | `HomeActivity.kt` | `GiteeReleaseChecker.java`、`UpdateCheckPolicy.java`、`update.json` |
 | Release 构建失败 | `app/build.gradle` | `local.properties.example`、`signing.properties.example`、Gradle Wrapper |
+| 神秘功能不自动切线或 OCR 识别异常 | 参数弹窗“运行诊断”面板、XLog `[Mystery]` 日志、`MysteryScreenMonitorService.java` | `CheckpointTextParser.java`、`MysteryAutoSwitchStateMachine.java`、`MysteryRuntimeController.java` |
 
 ## 9. 调研结论边界
 
