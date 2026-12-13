@@ -2,7 +2,7 @@
 
 ## 0. 阅读说明
 
-源码结论以当前工作区实现为依据，调研日期为 2026-12-09，Git 基线为 `3ae1d8c`。文件行号对应本次工作区。文中的调研过程记录由主会话提供，源码只能证明实现行为。后续定位时可同时使用文件路径和函数名。神秘功能模块补充更新于 2026-12-13（基线 `0308e7e`，已完成 Android 15 真机验证）。
+源码结论以当前工作区实现为依据，调研日期为 2026-12-09，Git 基线为 `3ae1d8c`。文件行号对应本次工作区。文中的调研过程记录由主会话提供，源码只能证明实现行为。后续定位时可同时使用文件路径和函数名。神秘功能模块补充更新于 2026-12-13（基线 `0308e7e`，已完成 Android 15 真机验证）。配置导出/导入（backup）模块补充更新于 2026-12-13（基线 `3d19ec3`，已完成 CI 与真机验证）。
 
 本文把结论分成三类。
 
@@ -74,6 +74,16 @@ MysteryScreenMonitorService (mediaProjection + 离线 ML Kit 中文 OCR)
   -> RouteRunViewModel.switchSimulationRoute -> RouteSimulationEngine
 ```
 
+配置导出/导入通过设置页旁路运行。
+
+```text
+SettingsActivity / SettingsScreen / SettingsBackupViewModel
+  -> BackupCoordinator (单线程后台 I/O + SAF 64 MiB 上限)
+  -> BackupService + BackupEnvelopeCodec (纯 Java 信封编解码与预检)
+  -> RepositoryRouteTextStore -> FileRouteRepository (原始文本原子读写)
+  -> BackupSettingsStores -> SimulationPrefsStore / 默认 SharedPreferences 白名单
+```
+
 ### 1.3 线程和状态边界
 
 - Android 页面回调、`LiveData` 更新、地图覆盖物更新和 Compose 状态更新主要发生在主线程。
@@ -82,6 +92,7 @@ MysteryScreenMonitorService (mediaProjection + 离线 ML Kit 中文 OCR)
 - `RouteRunActivity` 的共享网络请求和铃声扫描使用单线程 executor，模拟 tick 使用主线程 `Handler`，因为 `RouteRunViewModel` 的 `simulationRunnable` 在主线程推进引擎。见 [app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:151](../app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:151) 和 [app/src/main/java/com/acooldog/toolbox/route/presentation/RouteRunViewModel.java:41](../app/src/main/java/com/acooldog/toolbox/route/presentation/RouteRunViewModel.java:41)。
 - `ServiceGo` 自己建立名为 `ServiceGoLocation` 的前台优先级 `HandlerThread`，周期性向系统测试 provider 注入位置。见 [app/src/main/java/com/acooldog/toolbox/service/ServiceGo.java:212](../app/src/main/java/com/acooldog/toolbox/service/ServiceGo.java:212)。
 - `MysteryScreenMonitorService` 使用独立后台 `HandlerThread`（`mystery-screen-monitor`）执行低频局部截屏、帧差分过滤与离线 OCR，结果经 `MysteryMonitorBridge` 通过主线程 `Handler` 回调给 `MysteryRuntimeController`；`RouteRunActivity` 使用 `observeForever` 保持后台运行状态同步并在 `onDestroy` 移除。
+- `BackupCoordinator` 使用单线程 executor 执行 SAF 文件读写、信封编解码、预检与 `SharedPreferences.Editor.commit()`，结果经主线程 `Handler` 交给 `SettingsBackupViewModel`。页面销毁时调用 `shutdown()`，跨实例共享操作锁防止并发重入。
 
 ## 2. 模块地图
 
@@ -338,6 +349,13 @@ NFC 领域层已经拆出读取、解析、发送三个接口。
 - 采集与 OCR 服务（`mystery/service/`）：`MysteryScreenMonitorService` 每 2.5s 采样一次（宽 ≤ 1080px 偶数对齐、仅裁剪底部 62%~96% 卡片区域，监听单应用录屏可见性变化），经 `MysteryFrameDiffFilter`（`64×16` 灰度差分 + 暗屏跳过 + 15s 兜底刷新）节流后交捆绑版 ML Kit 离线中文 OCR（无需 Google Play）识别，并向 `XLog` 输出 `[Mystery]` 诊断日志。
 - 运行编排（`mystery/runtime/MysteryRuntimeController`）：协调 `MediaProjection` 授权、服务启停、热更新、防自动切线触发手动重置及切线调用。
 
+### 2.13 配置导出与导入（backup）
+
+- 设置页在“日志开关”与“版本号”之间提供导出和导入入口，通过 SAF 创建或选择文件。导入预检通过后显示红色破坏性确认弹窗。`SettingsBackupViewModel` 管理操作状态，页面通过 `externalRevision` 和 `OnSharedPreferenceChangeListener` 刷新设置。
+- `backup/domain/` 是纯 Java 领域层，零 Android 依赖。`BackupEnvelopeCodec` 兼容 Android `org.json` 的 `Double` 与 JVM `org.json` 的 `BigDecimal`，`BackupService` 在写入前全量预检路线与设置类型，并通过 `RouteFileId.isValid` 校验路线 ID。
+- `BackupCoordinator` 封装 SAF 读写并执行 64 MiB 上限校验。导出优先使用 `"wt"` 模式截断写入，降级时调用 `truncate(0)`。
+- `RepositoryRouteTextStore` 复用 `FileRouteRepository` 的 `listRouteIds()`、`readAllRouteTexts()`、`validateRouteText()` 和 `writeRouteText()`。`BackupSettingsStores` 分别桥接 `SimulationPrefsStore` 类型表与设置页默认 `SharedPreferences` 的 8 键白名单 `DEFAULT_STORE_KEYS`，保持两套存储隔离。
+
 ## 3. 关键流程执行路径
 
 ### 3.1 从首页进入路线绘制
@@ -513,6 +531,21 @@ simulateCampusRunEntry（当前无调用方）[app/src/main/java/com/acooldog/to
      （命中打卡点切向目标路线；变为“已打卡”或出现“待分配”自动平滑切回初始路线）
 ```
 
+### 3.10 配置导出与导入
+
+```text
+设置页 → 导出配置 → SAF 选择保存位置
+  -> BackupCoordinator 后台读取两套偏好与路线原始文本
+  -> BackupService / BackupEnvelopeCodec 生成信封 → SAF 写入 → Toast 汇总
+
+设置页 → 导入配置 → SAF 选文件
+  -> BackupCoordinator 后台读取信封并全量预检路线与设置类型
+  -> 红色弹窗确认
+  -> FileRouteRepository 原子写入路线原始文本
+  -> BackupSettingsStores 对两套偏好分别执行 commit()
+  -> 回主线程刷新 UI → Toast 汇总
+```
+
 ## 4. 数据流与存储格式
 
 ### 4.1 路线 JSON
@@ -577,6 +610,10 @@ simulateCampusRunEntry（当前无调用方）[app/src/main/java/com/acooldog/to
 
 地图展示使用 BD-09，系统定位注入使用 WGS，服务收到的是 WGS。代码证据分别为 [app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:455](../app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:472)、[app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:3777](../app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:3787) 和 [app/src/main/java/com/acooldog/toolbox/service/ServiceGo.java:454](../app/src/main/java/com/acooldog/toolbox/service/ServiceGo.java:464)。
 
+### 4.4 配置备份信封 JSON（version 1）
+
+信封顶层包含 `version`（当前为 `1`）、`exportedAt`（导出时间）、`settings[]`（设置条目）和 `routes[]`（路线条目）。路线 JSON 以原始文本作为不透明字符串保存，导入通过仓储校验后按原文本写回，避免重新序列化改变内容。SAF 备份文件上限为 64 MiB。字段与兼容规则见 [docs/EXPORT_IMPORT_NOTES.md](EXPORT_IMPORT_NOTES.md)。
+
 ## 5. 构建、配置和运行方式
 
 ### 5.1 Gradle 结构
@@ -619,8 +656,9 @@ Release 开启 R8 压缩和资源收缩，Debug 只有在两个本地测试模�
 - 路线编辑算法的均匀插点、直角平滑、投影插点和关键点保护。见 [app/src/test/java/com/acooldog/toolbox/route/domain/service/RouteEditUtilsTest.java:13](../app/src/test/java/com/acooldog/toolbox/route/domain/service/RouteEditUtilsTest.java:85)。
 - 更新检查的版本比较、回退 manifest、可信下载地址和 24 小时节流。见 [app/src/test/java/com/acooldog/toolbox/update/GiteeReleaseCheckerTest.java:10](../app/src/test/java/com/acooldog/toolbox/update/GiteeReleaseCheckerTest.java:46) 和 [app/src/test/java/com/acooldog/toolbox/update/UpdateCheckPolicyTest.java:6](../app/src/test/java/com/acooldog/toolbox/update/UpdateCheckPolicyTest.java:18)。
 - 神秘功能领域层：`app/src/test/java/com/acooldog/toolbox/mystery/domain/` 下的 `CheckpointTextParserTest`、`MysteryAutoSwitchStateMachineTest`、`MysteryDomainModelsTest` 三个 JVM 单元测试类。
+- `BackupEnvelopeCodecTest` 覆盖信封编解码和路线原始文本往返，`BackupServiceTest` 覆盖导入全量预检，`FileRouteRepositoryTest` 覆盖路线原始文本读写、ID 枚举和写入前预检。
 
-未发现覆盖 `ServiceGo`、`RouteRunActivity`、`RouteCreateActivity`、NFC Android Intent、共享 API 真正网络交互、悬浮窗和 Compose UI 的自动化测试。`MysteryScreenMonitorService` 与神秘功能运行时控制器同样无自动化测试，但已通过真机验证。
+未发现覆盖 `ServiceGo`、`RouteRunActivity`、`RouteCreateActivity`、NFC Android Intent、共享 API 真正网络交互、悬浮窗和 Compose UI 的自动化测试。`MysteryScreenMonitorService` 与神秘功能运行时控制器同样无自动化测试，但已通过真机验证。`SettingsActivity` / `BackupCoordinator` 的 SAF 交互已通过真机验证，尚无自动化测试。
 
 ## 7. 风险与改进点
 
@@ -684,6 +722,7 @@ Release 开启 R8 压缩和资源收缩，Debug 只有在两个本地测试模�
 | 更新检查异常 | `HomeActivity.kt` | `GiteeReleaseChecker.java`、`UpdateCheckPolicy.java`、`update.json` |
 | Release 构建失败 | `app/build.gradle` | `local.properties.example`、`signing.properties.example`、Gradle Wrapper |
 | 神秘功能不自动切线或 OCR 识别异常 | 参数弹窗“运行诊断”面板、XLog `[Mystery]` 日志、`MysteryScreenMonitorService.java` | `CheckpointTextParser.java`、`MysteryAutoSwitchStateMachine.java`、`MysteryRuntimeController.java` |
+| 设置页导出/导入失败或导入后未刷新 | `SettingsActivity.kt`、`SettingsScreen.kt`、`BackupCoordinator.java` | `BackupService.java`、`BackupEnvelopeCodec.java`、`BackupSettingsStores.java`、`FileRouteRepository.java` |
 
 ## 9. 调研结论边界
 
