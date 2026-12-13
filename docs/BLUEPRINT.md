@@ -2,7 +2,7 @@
 
 ## 0. 阅读说明
 
-源码结论以当前工作区实现为依据，调研日期为 2026-12-09，Git 基线为 `3ae1d8c`。文件行号对应本次工作区。文中的调研过程记录由主会话提供，源码只能证明实现行为。后续定位时可同时使用文件路径和函数名。神秘功能模块补充更新于 2026-12-13（基线 `0308e7e`，已完成 Android 15 真机验证）。配置导出/导入（backup）模块补充更新于 2026-12-13（基线 `3d19ec3`，已完成 CI 与真机验证）。
+源码结论以当前工作区实现为依据，调研日期为 2026-12-09，Git 基线为 `3ae1d8c`。文件行号对应本次工作区。文中的调研过程记录由主会话提供，源码只能证明实现行为。后续定位时可同时使用文件路径和函数名。本文已同步至 **`v3.1.0`（versionCode `30100`）**，包含神秘功能、配置导出/导入及更新后的 CI 构建验证流程。神秘功能模块补充更新于 2026-12-13（基线 `0308e7e`，已完成 Android 15 真机验证）。配置导出/导入（backup）模块补充更新于 2026-12-13（基线 `3d19ec3`，已完成 CI 与真机验证）。
 
 本文把结论分成三类。
 
@@ -629,13 +629,15 @@ simulateCampusRunEntry（当前无调用方）[app/src/main/java/com/acooldog/to
 
 Release 开启 R8 压缩和资源收缩，Debug 只有在两个本地测试模块都存在时才启用 `ENABLE_ALGORITHM_TEST=true`。见 [app/build.gradle:79](../app/build.gradle:105)。
 
+当前发布版本为 **`v3.1.0`（versionCode `30100`）**。`.github/workflows/ci.yml` 在 push/PR 到 `main` 及手动触发时执行 Debug/Release 构建和 JVM 单元测试，并上传 APK；签名与百度 AK 可通过可选 Secrets 注入，未配置时仍可完成编译验证。
+
 神秘功能新增捆绑版离线中文 OCR 依赖 `com.google.mlkit:text-recognition-chinese:16.0.1`，本地 TFLite 模型随 APK 打包，无需 Google Play。
 
 百度地图、百度安全码和共享后端 URL 的取值优先级是 `local.properties`、Gradle project property、环境变量，空值使用默认空字符串。见 [app/build.gradle:5](../app/build.gradle:5)。配置模板见 [local.properties.example:1](../local.properties.example:1)。调研时目录检查确认当前工作区缺少 `local.properties`、`signing.properties`、`algorithm-test-kit` 和 `sensor-test-engine`。
 
 ### 5.3 可执行命令
 
-以下是根据 Android Gradle 插件配置列出的 PowerShell 构建和测试入口，任务可用性及运行结果待实测。
+以下是根据 Android Gradle 插件配置列出的 PowerShell 构建和测试入口，CI 已按 `v3.1.0` 流程验证构建与 JVM 单元测试。
 
 ```text
 .\gradlew.bat :app:assembleDebug
@@ -658,7 +660,7 @@ Release 开启 R8 压缩和资源收缩，Debug 只有在两个本地测试模�
 - 神秘功能领域层：`app/src/test/java/com/acooldog/toolbox/mystery/domain/` 下的 `CheckpointTextParserTest`、`MysteryAutoSwitchStateMachineTest`、`MysteryDomainModelsTest` 三个 JVM 单元测试类。
 - `BackupEnvelopeCodecTest` 覆盖信封编解码和路线原始文本往返，`BackupServiceTest` 覆盖导入全量预检，`FileRouteRepositoryTest` 覆盖路线原始文本读写、ID 枚举和写入前预检。
 
-未发现覆盖 `ServiceGo`、`RouteRunActivity`、`RouteCreateActivity`、NFC Android Intent、共享 API 真正网络交互、悬浮窗和 Compose UI 的自动化测试。`MysteryScreenMonitorService` 与神秘功能运行时控制器同样无自动化测试，但已通过真机验证。`SettingsActivity` / `BackupCoordinator` 的 SAF 交互已通过真机验证，尚无自动化测试。
+未发现覆盖 `ServiceGo`、`RouteRunActivity`、`RouteCreateActivity`、NFC Android Intent、共享 API 真正网络交互、悬浮窗和 Compose UI 的自动化测试。`MysteryScreenMonitorService` 与神秘功能运行时控制器同样无自动化测试，但已通过真机验证。`SettingsActivity` / `BackupCoordinator` 的 SAF 交互已通过真机验证，尚无自动化测试。当前总计 11 个测试类、155 个 JVM 单元测试用例（已由 CI 验证）。
 
 ## 7. 风险与改进点
 

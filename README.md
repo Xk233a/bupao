@@ -9,11 +9,11 @@
 </p>
 
 <p align="center">
-  <code>v3.0.0</code> · <code>com.xkstudio.bupao</code> · Android 9+ · GPL-3.0
+  <code>v3.1.0</code> · <code>com.xkstudio.bupao</code> · Android 9+ · GPL-3.0
 </p>
 
 <p align="center">
-  <a href="https://github.com/Xk233a/bupao">源码仓库</a> · <a href="https://github.com/Xk233a/bupao/releases">发行页</a>
+  <a href="https://github.com/Xk233a/bupao">源码仓库</a> · <a href="https://github.com/Xk233a/bupao/releases">发行页</a> · <a href="CHANGELOG.md">更新日志</a>
 </p>
 
 
@@ -23,9 +23,9 @@
 
 「不跑」是一个 Android 路线工具应用，内部工程名为 `RouteCore`。它使用百度地图完成地点搜索、路线绘制与路网贴合，使用本地 JSON 文件管理路线，并通过前台定位服务把沿路线计算出的位置写入系统模拟定位。
 
-典型流程是：**绘制路线 → 保存到路线库 → 选择路线 → 设置速度或步频等参数 → 开始模拟**。当前版本还提供路线队列切换、真实跑步联动、悬浮窗、NMEA 信号模拟和更新检查等功能。
+典型流程是：**绘制路线 → 保存到路线库 → 选择路线 → 设置速度或步频等参数 → 开始模拟**。当前版本还提供路线队列切换、真实跑步联动、悬浮窗、NMEA 信号模拟、配置导出与导入、更新检查。路线模拟参数新增离线 OCR 自动切线彩蛋（神秘功能）。
 
-- 当前版本：`v3.0.0`（versionCode `30000`）
+- 当前版本：`v3.1.0`（versionCode `30100`）
 - 应用包名：`com.xkstudio.bupao`
 - 源码命名空间：`com.acooldog.toolbox`（历史沿用）
 - 最低系统：Android 9（API 28）
@@ -71,6 +71,7 @@
   - 网络定位辅助信号开关
 - 实时路线编辑：模拟过程中可直接选择路线顶点并移动到新位置，保存后继续模拟。
 - 路线无缝切换：运行中可从当前位置平滑切入另一条路线，也可把路线加入队列，当前路线完成后自动切换。
+- **神秘功能（为特定 App 准备的彩蛋）**位于模拟参数弹窗。开启后，独立前台服务低频裁剪屏幕底部画面，通过端侧离线中文 OCR（无需 Google Play）读取打卡点名称。识别文本和映射表中的名称均去噪归一化（忽略空白、大小写、全半角差异及常见分隔符），完全匹配时自动平滑切入对应路线，打卡完成后自动平滑切回初始路线。支持全局切线入口策略配置，并提供实时运行诊断面板。
 - 真实跑步联动：读取设备计步传感器，按联动比例和每米步数推进模拟位置；仅速度模式可用，需要运动识别权限和支持计步的设备。
 - 悬浮窗：离开应用后可显示可拖动、可缩放的悬浮地图小窗，并可在小窗中暂停/继续模拟；需要悬浮窗权限。
 - 完成提醒：路线完成后弹窗、振动，并循环播放用户选择的铃声。
@@ -79,6 +80,7 @@
 ### 设置、关于与更新
 
 - 设置页提供步行/跑步/骑行速度、随机偏移开关与经纬度最大偏移、日志开关、历史位置有效期、版本号和关于入口。
+- **配置导出与导入**位于设置页的独立备份分组。可通过系统文件选择器（SAF）将模拟参数、设置页偏好与全部路线的原始 JSON 打包为单一信封文件导出。导入前自动全量预检，通过后在红色弹窗中确认即可生效。
 - 关于页展示应用名称、版本号和源码仓库链接。
 - 更新检查请求 GitHub Releases 的最新发布；匿名 API 失败时回退读取仓库根目录的 `update.json`。
 - 只有位于本项目 GitHub Releases 下的 `.apk` 地址会被视为可信下载地址；自动检查成功后 24 小时内不重复检查。
@@ -93,11 +95,12 @@
 | UI | Jetpack Compose（Compose BOM 2025.12.00）+ mochi-compose / mochi-icons 0.3.0；部分对话框仍使用 XML/AlertDialog |
 | 构建 | Gradle 8.14.3、Android Gradle Plugin 8.13.2、Kotlin 2.5.0、JDK 17、Build-Tools 36.1.0 |
 | 地图与定位 | 百度地图 SDK（`BaiduLBS_Android.jar` 与 `app/libs/arm64-v8a` 下的 native 库，SDK 7.6.5） |
+| 离线 OCR | Google ML Kit Text Recognition Chinese 16.0.1（本地捆绑 TFLite 模型，无需 Google Play） |
 | 网络 | OkHttp 4.12.0 |
 | 日志 | xLog 1.11.1 |
 | 数据存储 | 本地 JSON 路线文件 + SharedPreferences |
 | 架构 | Activity + ViewModel + 领域模型/服务 + 文件仓库 |
-| 测试 | JUnit 4；`app/src/test` 下 6 个测试类、47 个测试方法 |
+| 测试 | JUnit 4，`app/src/test` 下 11 个测试类、155 个测试方法（覆盖模拟引擎、路线切换、路线仓库、路线编辑、更新检查、神秘功能领域状态机与解析器，以及配置备份编解码与服务） |
 
 ## 目录结构
 
@@ -112,6 +115,8 @@ bupao/
 │   │   │   ├── location/             # 模拟定位、NMEA 生成与注入
 │   │   │   ├── service/              # ServiceGo 前台定位服务
 │   │   │   ├── config/               # 模拟参数与本地配置存储
+│   │   │   ├── mystery/              # 神秘功能（离线 OCR 自动平滑切线领域、服务与诊断）
+│   │   │   ├── backup/               # 配置与路线信封导出/导入协调与领域代码
 │   │   │   ├── update/               # GitHub Release / update.json 更新检查
 │   │   │   ├── share/                # 共享服务 API 客户端（可选后端）
 │   │   │   ├── nfc/                  # NFC 领域代码（当前版本界面未接入）
@@ -120,6 +125,9 @@ bupao/
 │   │   └── AndroidManifest.xml
 │   ├── build.gradle
 │   └── src/test/                     # JVM 单元测试
+├── CHANGELOG.md                      # 版本变更记录
+├── docs/BLUEPRINT.md                 # 项目架构蓝图
+├── docs/EXPORT_IMPORT_NOTES.md       # 配置导出/导入设计与验证说明
 ├── docs/本次改进与验证.md             # 早期改进与验证记录（v2.4.x 时期）
 ├── gradle/wrapper/                   # Gradle 8.14.3 wrapper
 ├── build.gradle / settings.gradle
@@ -241,12 +249,12 @@ https://raw.githubusercontent.com/Xk233a/bupao/main/update.json
 
 ## 当前状态与已知限制
 
-- 当前版本聚焦本地路线绘制、路线库和路线模拟。源码中仍保留共享路线、NFC 工具等旧模块的领域代码、字符串和布局资源，但当前 v3.0.0 界面未提供这些功能的完整入口。
+- 当前版本聚焦本地路线绘制、路线库和路线模拟。源码中仍保留共享路线、NFC 工具等旧模块的领域代码、字符串和布局资源，但当前 v3.1.0 界面未提供这些功能的完整入口。
 - 设置页中的默认步行/跑步/骑行速度、随机偏移开关、日志开关与历史位置有效期等选项来自早期功能，当前路线模拟主要使用模拟面板与“模拟设置”弹窗中的参数。
 - 模拟会话由 `RouteRunActivity` 持有，离开页面可以被悬浮窗接管显示，但页面被系统销毁时会停止模拟。
 - 仓库不包含百度地图 AK、签名证书和共享服务端；这些都需要使用者自行准备。
 - 仅打包 `arm64-v8a`，且没有 UI/Instrumentation 自动化测试；`app/src/test` 中是 JVM 单元测试。
-- `docs/本次改进与验证.md` 记录的是 v2.4.x 时期的改进与验证结果，部分内容已不能代表当前 v3.0.0。
+- `docs/本次改进与验证.md` 记录的是 v2.4.x 时期的改进与验证结果，部分内容已不能代表当前 v3.1.0。
 
 ## 致谢
 
