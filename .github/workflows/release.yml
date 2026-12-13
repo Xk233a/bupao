@@ -1,4 +1,4 @@
-name: 发布流水线
+﻿name: 发布流水线
 
 # 正式发布：仅 v* tag 或手动触发（手动时必须选中对应 tag）。
 # 与 ci.yml 的构建验证分离；密钥只用 BUPAO_RELEASE_*，缺 Secrets 直接失败，不允许用其他签名发布。
@@ -96,7 +96,7 @@ jobs:
           if [ ! -x "$apksigner" ]; then
             apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -n1)
           fi
-          sha1=$("$apksigner" verify --print-certs "$apk" | sed -n 's/.*SHA-1 digest: \([0-9A-F:]*\)/\1/p' | head -n1 | tr -d ':')
+          sha1=$("$apksigner" verify --print-certs "$apk" | sed -n 's/.*SHA-1 digest: \([0-9A-F:]*\)/\1/p' | head -n1 | tr -d ':' | tr '[:lower:]' '[:upper:]')
           echo "APK signer SHA-1: $sha1"
           if [ "$sha1" != "$EXPECTED_CERT_SHA1" ]; then
             echo "::error::APK 签名指纹不是正式发布密钥"
