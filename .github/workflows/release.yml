@@ -1,0 +1,125 @@
+name: 发布流水线
+
+# 正式发布：仅 v* tag 或手动触发（手动时必须选中对应 tag）。
+# 与 ci.yml 的构建验证分离；密钥只用 BUPAO_RELEASE_*，缺 Secrets 直接失败，不允许用其他签名发布。
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: 附加发布说明（可选）
+        required: false
+        type: string
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: 签名构建与发布
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      MAPS_API_KEY: ${{ secrets.BUPAO_MAPS_API_KEY }}
+      RELEASE_TAG: ${{ github.ref_name }}
+      # 正式发布密钥证书 SHA-1（公开信息，用于防止用错签名）
+      EXPECTED_CERT_SHA1: 96A962793823802D21320A0DC958217BEBC0252
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 校验 tag、versionName 与 update.json 一致
+        run: |
+          set -euo pipefail
+          if [ "${{ github.ref_type }}" != "tag" ]; then
+            echo "::error::发布流水线只能在 tag 上运行（当前 ref: ${{ github.ref }}）。请推送 v* tag，或在手动触发时选择对应 tag。"
+            exit 1
+          fi
+          version_name=$(sed -n "s/.*versionName '\([^']*\)'.*/\1/p" app/build.gradle | head -n1)
+          update_version=$(sed -n 's/.*"version": "\([^"]*\)".*/\1/p' update.json | head -n1)
+          echo "tag=$RELEASE_TAG versionName=$version_name update.json=$update_version"
+          if [ "$version_name" != "$RELEASE_TAG" ]; then
+            echo "::error::versionName ($version_name) 与 tag ($RELEASE_TAG) 不一致"
+            exit 1
+          fi
+          if [ "$update_version" != "$RELEASE_TAG" ]; then
+            echo "::error::update.json 版本 ($update_version) 与 tag ($RELEASE_TAG) 不一致，请先同步 update.json"
+            exit 1
+          fi
+
+      - name: 注入正式签名
+        env:
+          KEYSTORE_B64: ${{ secrets.BUPAO_RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.BUPAO_RELEASE_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.BUPAO_RELEASE_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.BUPAO_RELEASE_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ] || [ -z "$KEY_ALIAS" ]; then
+            echo "::error::缺少 BUPAO_RELEASE_* Secrets，拒绝用其他签名发布"
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > release-keystore.jks
+          cat > signing.properties <<EOF
+          STORE_FILE=release-keystore.jks
+          STORE_PASSWORD=$STORE_PASSWORD
+          KEY_ALIAS=$KEY_ALIAS
+          KEY_PASSWORD=$KEY_PASSWORD
+          EOF
+
+      - name: 配置 JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: 配置 Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: 运行 JVM 单元测试
+        run: ./gradlew :app:testReleaseUnitTest --stacktrace
+
+      - name: 签名构建 Release APK
+        run: ./gradlew :app:assembleRelease --stacktrace
+
+      - name: 校验 APK 签名指纹
+        run: |
+          set -euo pipefail
+          apk=$(ls app/build/outputs/apk/release/*.apk | head -n1)
+          apksigner="$ANDROID_HOME/build-tools/36.1.0/apksigner"
+          if [ ! -x "$apksigner" ]; then
+            apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -n1)
+          fi
+          sha1=$("$apksigner" verify --print-certs "$apk" | sed -n 's/.*SHA-1 digest: \([0-9A-F:]*\)/\1/p' | head -n1 | tr -d ':')
+          echo "APK signer SHA-1: $sha1"
+          if [ "$sha1" != "$EXPECTED_CERT_SHA1" ]; then
+            echo "::error::APK 签名指纹不是正式发布密钥"
+            exit 1
+          fi
+          cp "$apk" PaDouBuPao_arm64-v8a_release.apk
+
+      - name: 发布 GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: 不跑 ${{ github.ref_name }}
+          body: ${{ inputs.notes }}
+          generate_release_notes: true
+          files: PaDouBuPao_arm64-v8a_release.apk
+          draft: false
+          prerelease: false
+          fail_on_unmatched_files: true
+
+      - name: 上传构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: bupao-release-${{ github.ref_name }}
+          path: PaDouBuPao_arm64-v8a_release.apk
+          if-no-files-found: error
+          retention-days: 14
