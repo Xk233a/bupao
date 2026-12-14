@@ -1,10 +1,8 @@
 package com.acooldog.toolbox;
 
 import android.Manifest;
-import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
-import android.content.ServiceConnection;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -25,7 +23,6 @@ import android.os.Looper;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.provider.Settings;
-import android.os.IBinder;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -75,14 +72,12 @@ import com.acooldog.toolbox.route.domain.model.RouteSimulationConfig;
 import com.acooldog.toolbox.route.domain.model.RouteShareInfo;
 import com.acooldog.toolbox.route.domain.service.RouteEditUtils;
 import com.acooldog.toolbox.route.domain.service.RouteSimulationEngine;
-import com.acooldog.toolbox.route.domain.service.LocationSimulationGateway;
 import com.acooldog.toolbox.route.presentation.RouteRunViewModel;
 import com.acooldog.toolbox.share.domain.model.SharedNfcEntry;
 import com.acooldog.toolbox.share.domain.model.SharedRoutePayload;
 import com.acooldog.toolbox.share.domain.model.SharedRouteSummary;
 import com.acooldog.toolbox.share.domain.model.SharedSimulationConfigEntry;
 import com.acooldog.toolbox.share.presentation.ShareModule;
-import com.acooldog.toolbox.service.ServiceGo;
 import com.acooldog.toolbox.ui.RunPanelBinding;
 import com.acooldog.toolbox.ui.RunPanelState;
 import com.acooldog.toolbox.utils.GoUtils;
@@ -122,8 +117,6 @@ public class RouteRunActivity extends BaseActivity {
     private BitmapDescriptor simulationProgressDescriptor;
     private BitmapDescriptor routeEditVertexDescriptor;
     private BitmapDescriptor routeEditVertexSelectedDescriptor;
-    private ServiceGo.ServiceGoBinder serviceBinder;
-    private boolean bound;
     private boolean mockLocationPromptShown;
     private boolean restoringSimulationPrefs;
     private boolean realRunLinkRunning;
@@ -151,8 +144,6 @@ public class RouteRunActivity extends BaseActivity {
     private float initialStepCounterValue = -1f;
     private float lastStepCounterValue = -1f;
     private double pendingLinkedDistanceMeters;
-    private PendingMotion pendingMotion;
-    private long lastHandledCompletionToken = -1L;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private Ringtone activeReminderRingtone;
     private final Runnable reminderReplayRunnable = this::replayCompletionReminder;
@@ -204,6 +195,7 @@ public class RouteRunActivity extends BaseActivity {
                     }
                 } else {
                     pendingRealRunLinkStart = false;
+                    viewModel.stopSimulation();
                     stopLinkedSimulationState();
                     GoUtils.DisplayToast(this, getString(R.string.route_link_permission_denied));
                 }
@@ -226,19 +218,6 @@ public class RouteRunActivity extends BaseActivity {
         @Override
         public void onAccuracyChanged(Sensor sensor, int accuracy) {
             // No-op.
-        }
-    };
-
-    private final ServiceConnection serviceConnection = new ServiceConnection() {
-        @Override
-        public void onServiceConnected(ComponentName name, IBinder service) {
-            serviceBinder = (ServiceGo.ServiceGoBinder) service;
-            flushPendingMotion();
-        }
-
-        @Override
-        public void onServiceDisconnected(ComponentName name) {
-            serviceBinder = null;
         }
     };
 
@@ -307,6 +286,13 @@ public class RouteRunActivity extends BaseActivity {
         panelState.setToggleLabelRes(R.string.route_start_button);
         panelState.setLinkLabelRes(R.string.route_link_start_button);
         panelState.setOnToggle(this::toggleSimulation);
+        panelState.setOnEnd(() -> {
+            stopLinkedSimulationState();
+            viewModel.stopSimulation();
+            hideFloatingWindow();
+            mysteryRuntimeController.onSimulationPausedOrStopped();
+            renderToggleButtonState();
+        });
         panelState.setOnLoad(this::showLoadOptions);
         panelState.setOnSettings(this::showSimulationSettingsDialog);
         panelState.setOnLink(this::toggleRealRunLink);
@@ -343,22 +329,25 @@ public class RouteRunActivity extends BaseActivity {
         capturePendingNfcPayload(getIntent());
         updateLiveRouteEditHint();
 
+        originalEditableRouteDefinition = viewModel.getEditOriginal();
+        if (originalEditableRouteDefinition != null) {
+            selectedRouteIdForEditState = originalEditableRouteDefinition.getId();
+            setLiveRouteEditSwitchChecked(true);
+        }
         observeViewModel();
-        loadRoutes();
         promptMockLocationIfNeeded();
-
-        String preselectedRouteId = getIntent().getStringExtra(EXTRA_ROUTE_ID);
-        String preselectedSharedRouteId = getIntent().getStringExtra(EXTRA_SHARED_ROUTE_ID);
-        if (!TextUtils.isEmpty(preselectedRouteId)) {
-            try {
-                viewModel.selectRouteById(preselectedRouteId);
-            } catch (Exception ignored) {
-                // Ignore and keep picker available.
-            }
-        } else if (!TextUtils.isEmpty(preselectedSharedRouteId)) {
-            loadSharedRouteForSimulation(preselectedSharedRouteId, getIntent().getStringExtra(EXTRA_SHARED_ROUTE_NAME));
-        } else {
-            restoreLastRouteSelection();
+        String id = getIntent().getStringExtra(EXTRA_ROUTE_ID);
+        String shared = getIntent().getStringExtra(EXTRA_SHARED_ROUTE_ID);
+        boolean useShared = TextUtils.isEmpty(id) && !TextUtils.isEmpty(shared);
+        viewModel.loadRoutes(useShared ? null : TextUtils.isEmpty(id) ? prefsStore.getLastRouteId() : id);
+        if (useShared && viewModel.getSelectedRoute().getValue() == null) {
+            loadSharedRouteForSimulation(shared, getIntent().getStringExtra(EXTRA_SHARED_ROUTE_NAME));
+        }
+        if (viewModel.isLinked()) {
+            realRunLinkRunning = true;
+            panelState.setLinkLabelRes(R.string.route_link_stop_button);
+            pendingLinkedDistanceMeters = viewModel.getLinkedRemainder();
+            requestActivityRecognitionAndStart();
         }
     }
 
@@ -376,7 +365,7 @@ public class RouteRunActivity extends BaseActivity {
         mainHandler.removeCallbacks(showFloatingWindowRetryRunnable);
         mapView.onResume();
         hideFloatingWindow();
-        if (prefsStore.isRouteCompletionPending()) {
+        if (prefsStore.isRouteCompletionPending() && !panelState.getCompletionVisible()) {
             completionNoticePending = true;
         }
         showPendingCompletionNoticeIfPossible();
@@ -411,11 +400,13 @@ public class RouteRunActivity extends BaseActivity {
         completionNoticePending = false;
         hideCompletionOverlay();
         removeFloatingWindow();
-        viewModel.stopSimulation();
-        if (bound) {
-            unbindService(serviceConnection);
-            bound = false;
+        viewModel.getSimulationFrame().removeObserver(floatingFrameObserver);
+        viewModel.getSimulationCompletedEvent().removeObserver(completionObserver);
+        if (isChangingConfigurations()) {
+            viewModel.setEditOriginal(originalEditableRouteDefinition);
+            viewModel.setLinkedRemainder(pendingLinkedDistanceMeters);
         }
+        else viewModel.stopSimulation();
         if (ioExecutor != null) {
             ioExecutor.shutdownNow();
         }
@@ -429,6 +420,11 @@ public class RouteRunActivity extends BaseActivity {
         finish();
         return true;
     }
+
+    private final androidx.lifecycle.Observer<com.acooldog.toolbox.route.domain.model.SimulationFrame>
+            floatingFrameObserver = frame -> {
+        if (frame != null) updateFloatingWindowPosition(frame.getPoint().getWgsLongitude(), frame.getPoint().getWgsLatitude());
+    };
 
     private void observeViewModel() {
         viewModel.getSelectedRoute().observe(this, routeDefinition -> {
@@ -451,6 +447,7 @@ public class RouteRunActivity extends BaseActivity {
             renderToggleButtonState();
         });
 
+        viewModel.getSimulationFrame().observeForever(floatingFrameObserver);
         viewModel.getSimulationFrame().observe(this, simulationFrame -> {
             if (simulationFrame == null) {
                 return;
@@ -469,10 +466,6 @@ public class RouteRunActivity extends BaseActivity {
             if (!liveRouteEditVerticesVisible) {
                 baiduMap.animateMapStatus(MapStatusUpdateFactory.newLatLng(latLng));
             }
-            updateFloatingWindowPosition(
-                    simulationFrame.getPoint().getWgsLongitude(),
-                    simulationFrame.getPoint().getWgsLatitude()
-            );
         });
 
         viewModel.isRunning().observe(this, isRunning -> {
@@ -491,29 +484,21 @@ public class RouteRunActivity extends BaseActivity {
         viewModel.getQueuedRouteCount().observe(this, count ->
                 panelState.setQueuedCount(count == null ? 0 : count));
 
-        viewModel.getSimulationCompletedEvent().observe(this, token -> {
-            if (token == null || token == lastHandledCompletionToken) {
-                return;
-            }
-            lastHandledCompletionToken = token;
-            mysteryRuntimeController.onSimulationPausedOrStopped();
-            stopLinkedSimulationState();
-            prefsStore.setRouteCompletionPending(true);
-            completionNoticePending = true;
-            if (!getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED)) {
-                bringRouteRunToFrontForCompletion();
-            }
-            showPendingCompletionNoticeIfPossible();
-        });
+        viewModel.getRouteLoadNotice().observe(this, message -> GoUtils.DisplayToast(this, getString(message)));
+        viewModel.getSimulationCompletedEvent().observeForever(completionObserver);
     }
 
-    private void loadRoutes() {
-        try {
-            viewModel.refreshRoutes();
-        } catch (Exception exception) {
-            GoUtils.DisplayToast(this, "读取路线失败");
+    private final androidx.lifecycle.Observer<Long> completionObserver = token -> {
+        if (token == null) return;
+        mysteryRuntimeController.onSimulationPausedOrStopped();
+        stopLinkedSimulationState();
+        hideFloatingWindow();
+        completionNoticePending = true;
+        if (!getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED)) {
+            bringRouteRunToFrontForCompletion();
         }
-    }
+        showPendingCompletionNoticeIfPossible();
+    };
 
     private void showLoadOptions() {
         showRoutePicker();
@@ -839,8 +824,7 @@ public class RouteRunActivity extends BaseActivity {
             completionNoticePending = false;
             hideCompletionOverlay();
             ensureFloatingWindowPermissionIfNeeded();
-            ensureServiceStarted(routeDefinition, resolveSimulationSeedPoint(routeDefinition, resumeCurrentRoute));
-            viewModel.startSimulation(config, new ServiceGateway());
+            viewModel.startSession(config, resolveSimulationSeedPoint(routeDefinition, resumeCurrentRoute), false);
             mysteryRuntimeController.onSimulationStarting(routeDefinition);
             dispatchPendingSimulationNfcPayloadIfNeeded();
             renderToggleButtonState();
@@ -905,19 +889,6 @@ public class RouteRunActivity extends BaseActivity {
                 GoUtils.showEnableMockLocationDialog(this);
             }
         });
-    }
-
-    private void ensureServiceStarted(RouteDefinition routeDefinition, @Nullable RoutePoint seedPoint) {
-        RoutePoint firstPoint = seedPoint == null ? routeDefinition.getPoints().get(0) : seedPoint;
-        Intent serviceIntent = new Intent(this, ServiceGo.class);
-        serviceIntent.putExtra(ServiceGo.LNG_MSG_ID, firstPoint.getWgsLongitude());
-        serviceIntent.putExtra(ServiceGo.LAT_MSG_ID, firstPoint.getWgsLatitude());
-        serviceIntent.putExtra(ServiceGo.ALT_MSG_ID, firstPoint.getAltitude());
-        startForegroundService(serviceIntent);
-        if (!bound) {
-            bindService(serviceIntent, serviceConnection, BIND_AUTO_CREATE);
-            bound = true;
-        }
     }
 
     @Nullable
@@ -1576,7 +1547,7 @@ public class RouteRunActivity extends BaseActivity {
         panelState.setLinkEnabled(!cadenceMode);
         if (cadenceMode && realRunLinkRunning) {
             stopLinkedSimulationState();
-            viewModel.pauseSimulation();
+            viewModel.stopSimulation();
             renderToggleButtonState();
         }
     }
@@ -1612,6 +1583,7 @@ public class RouteRunActivity extends BaseActivity {
         }
         boolean running = Boolean.TRUE.equals(viewModel.isRunning().getValue());
         boolean resumable = viewModel.hasResumableSimulationForSelectedRoute();
+        panelState.setSessionActive(viewModel.hasActiveSimulation());
         if (running) {
             panelState.setToggleLabelRes(R.string.route_stop_button);
         } else if (resumable) {
@@ -1768,7 +1740,7 @@ public class RouteRunActivity extends BaseActivity {
     private void toggleRealRunLink() {
         if (realRunLinkRunning) {
             stopLinkedSimulationState();
-            viewModel.pauseSimulation();
+            viewModel.stopSimulation();
             renderToggleButtonState();
             GoUtils.DisplayToast(this, getString(R.string.route_link_stopped));
             return;
@@ -1792,18 +1764,16 @@ public class RouteRunActivity extends BaseActivity {
         }
         try {
             RouteSimulationConfig config = buildSimulationConfig(RouteSimulationConfig.Mode.SPEED);
-            double ratioNumerator = config.getLinkRatioNumerator();
             boolean resumeCurrentRoute = viewModel.hasResumableSimulationForSelectedRoute();
             RoutePoint seedPoint = resolveSimulationSeedPoint(routeDefinition, resumeCurrentRoute);
-            ensureServiceStarted(routeDefinition, seedPoint);
-            viewModel.startLinkedSimulation(config, new ServiceGateway());
+            viewModel.startSession(config, seedPoint, true);
             showSimulationMarkerAt(seedPoint);
             pendingLinkedDistanceMeters = 0d;
             initialStepCounterValue = -1f;
             lastStepCounterValue = -1f;
             realRunLinkRunning = true;
             panelState.setLinkLabelRes(R.string.route_link_stop_button);
-            requestActivityRecognitionAndStart(ratioNumerator);
+            requestActivityRecognitionAndStart();
         } catch (IllegalArgumentException exception) {
             GoUtils.DisplayToast(this, exception.getMessage());
         } catch (Exception exception) {
@@ -1812,8 +1782,7 @@ public class RouteRunActivity extends BaseActivity {
         }
     }
 
-    private void requestActivityRecognitionAndStart(double ratioNumerator) {
-        pendingLinkedDistanceMeters = resolveLinkedActualDistanceMeters(ratioNumerator);
+    private void requestActivityRecognitionAndStart() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             beginRealRunLink();
             return;
@@ -1902,7 +1871,8 @@ public class RouteRunActivity extends BaseActivity {
         XLog.d("RouteRunActivity: linked sensor steps=" + steps
                 + ", stepsPerMeter=" + stepsPerMeter
                 + ", accumulatedDistance=" + pendingLinkedDistanceMeters);
-        while (pendingLinkedDistanceMeters >= 0d && realRunLinkRunning) {
+        // Counter sensors may deliver several steps in one callback.
+        for (int count = 0; count < 64 && realRunLinkRunning; count++) {
             double thresholdMeters = resolveLinkedActualDistanceMeters(parsePositiveDouble(
                     prefsStore.getRouteLinkRatioNumerator(),
                     getString(R.string.route_link_invalid_ratio)
@@ -1912,7 +1882,6 @@ public class RouteRunActivity extends BaseActivity {
             }
             pendingLinkedDistanceMeters -= thresholdMeters;
             advanceLinkedSimulationOnUiThread(thresholdMeters);
-            break;
         }
     }
 
@@ -1935,9 +1904,7 @@ public class RouteRunActivity extends BaseActivity {
     }
 
     private double resolveLinkedActualDistanceMeters(double ratioNumerator) {
-        double speedValue = parseSimulationValue(panelState.getSpeedText());
-        double denominator = parseSimulationValue(panelState.getSpeedText());
-        return ratioNumerator * (speedValue / denominator);
+        return ratioNumerator;
     }
 
     private String resolveReminderToneTitle() {
@@ -2007,7 +1974,7 @@ public class RouteRunActivity extends BaseActivity {
             prefsStore.saveRouteReminderTone(d.getToneUri() == null ? "" : d.getToneUri().toString(), d.getToneTitle());
             mysteryRuntimeController.onConfigUpdated(MysteryPrefsBridge.save(prefsStore, d.getMystery()));
             applySimulationConfigHotIfPossible();
-            if (serviceBinder != null) serviceBinder.reloadSimulationSettings();
+            viewModel.reloadServiceSettings();
             refreshFloatingWindowSizeFromPrefs();
             if (!d.getFloating()) hideFloatingWindow();
             renderToggleButtonState();
@@ -2297,7 +2264,7 @@ public class RouteRunActivity extends BaseActivity {
     }
 
     private void acknowledgeCompletionNotice() {
-        prefsStore.setRouteCompletionPending(false);
+        viewModel.acknowledgeCompletion();
         completionNoticePending = false;
         stopReminderFeedback();
         hideCompletionOverlay();
@@ -2665,64 +2632,6 @@ public class RouteRunActivity extends BaseActivity {
 
     private void updatePanelCollapsedState() {
         panelState.setCollapsed(panelCollapsed);
-    }
-
-    private void restoreLastRouteSelection() {
-        String routeId = prefsStore.getLastRouteId();
-        if (TextUtils.isEmpty(routeId)) {
-            return;
-        }
-        try {
-            viewModel.selectRouteById(routeId);
-        } catch (Exception ignored) {
-            // Ignore when the previous route no longer exists.
-        }
-    }
-
-    private final class ServiceGateway implements LocationSimulationGateway {
-        @Override
-        public void pushLocation(double longitude, double latitude, double altitude, float speed, float bearing) {
-            updateFloatingWindowPosition(longitude, latitude);
-            if (serviceBinder != null) {
-                serviceBinder.setMotion(longitude, latitude, altitude, speed, bearing);
-                XLog.d("RouteRunActivity: pushed motion directly to ServiceGo");
-            } else {
-                pendingMotion = new PendingMotion(longitude, latitude, altitude, speed, bearing);
-                XLog.d("RouteRunActivity: cached pending motion, ServiceGo binder not ready");
-            }
-        }
-    }
-
-    private void flushPendingMotion() {
-        if (serviceBinder == null || pendingMotion == null) {
-            return;
-        }
-        PendingMotion motion = pendingMotion;
-        pendingMotion = null;
-        serviceBinder.setMotion(
-                motion.longitude,
-                motion.latitude,
-                motion.altitude,
-                motion.speed,
-                motion.bearing
-        );
-        XLog.d("RouteRunActivity: flushed pending motion to ServiceGo");
-    }
-
-    private static final class PendingMotion {
-        private final double longitude;
-        private final double latitude;
-        private final double altitude;
-        private final float speed;
-        private final float bearing;
-
-        private PendingMotion(double longitude, double latitude, double altitude, float speed, float bearing) {
-            this.longitude = longitude;
-            this.latitude = latitude;
-            this.altitude = altitude;
-            this.speed = speed;
-            this.bearing = bearing;
-        }
     }
 
     private static final class ScreenRouteProjection {

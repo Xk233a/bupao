@@ -4,6 +4,8 @@ import android.app.Application;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import com.acooldog.toolbox.R;
+import com.acooldog.toolbox.config.SimulationPrefsStore;
 
 import androidx.annotation.NonNull;
 import androidx.lifecycle.AndroidViewModel;
@@ -37,6 +39,20 @@ public final class RouteRunViewModel extends AndroidViewModel {
     private LocationSimulationGateway locationSimulationGateway;
     private RouteSimulationConfig simulationConfig;
     private String activeRouteId;
+    private RouteDefinition editOriginal;
+    public RouteDefinition getEditOriginal() { return editOriginal; }
+    public void setEditOriginal(RouteDefinition original) { editOriginal = original; }
+    private final ServiceGateway gateway;
+    private final SimulationPrefsStore prefs;
+    private final java.util.concurrent.ExecutorService loader = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final MutableLiveData<Integer> loadNotice = new MutableLiveData<>();
+    private boolean loaded, cleared, linked;
+    private long runId;
+    private long nextTick;
+    private double linkedRemainder;
+    public double getLinkedRemainder() { return linkedRemainder; }
+    public void setLinkedRemainder(double value) { linkedRemainder = value; }
+
 
     private final Runnable simulationRunnable = new Runnable() {
         @Override
@@ -51,12 +67,18 @@ public final class RouteRunViewModel extends AndroidViewModel {
             if (frame == null || frame.isFinished() || simulationConfig == null || !Boolean.TRUE.equals(running.getValue())) {
                 return;
             }
-            handler.postDelayed(this, simulationConfig.getTickMillis());
+            long period = simulationConfig.getTickMillis();
+            nextTick += period;
+            // Compensate rendering time, but cap catch-up after a long suspension.
+            nextTick = Math.max(nextTick, SystemClock.uptimeMillis() - 2 * period);
+            handler.postAtTime(this, nextTick);
         }
     };
 
     public RouteRunViewModel(@NonNull Application application) {
         super(application);
+        gateway = new ServiceGateway(application);
+        prefs = new SimulationPrefsStore(application);
         routes = new MutableLiveData<>(new ArrayList<>());
         selectedRoute = new MutableLiveData<>();
         simulationFrame = new MutableLiveData<>();
@@ -104,7 +126,7 @@ public final class RouteRunViewModel extends AndroidViewModel {
     }
 
     public boolean switchSimulationRoute(RouteDefinition routeDefinition, RouteSimulationEngine.EntryPolicy policy) {
-        if (routeDefinition == null || simulationEngine == null || simulationEngine.isFinished()) {
+        if (!RouteSimulationEngine.hasDistance(routeDefinition) || simulationEngine == null || simulationEngine.isFinished()) {
             return false;
         }
         simulationEngine.switchRoute(routeDefinition, policy);
@@ -115,7 +137,7 @@ public final class RouteRunViewModel extends AndroidViewModel {
     }
 
     public void enqueueSimulationRoute(RouteDefinition routeDefinition) {
-        if (routeDefinition == null || simulationEngine == null) {
+        if (!RouteSimulationEngine.hasDistance(routeDefinition) || simulationEngine == null) {
             return;
         }
         simulationEngine.enqueueRoute(routeDefinition);
@@ -152,24 +174,32 @@ public final class RouteRunViewModel extends AndroidViewModel {
         queuedRouteCount.setValue(simulationEngine.getQueuedRouteCount());
     }
 
-    public void refreshRoutes() throws IOException {
-        routes.setValue(routeModule.getRoutesUseCase().execute());
+    public LiveData<Integer> getRouteLoadNotice() { return loadNotice; }
+
+    public void loadRoutes(String selectedId) {
+        if (loaded) return;
+        loaded = true;
+        loader.execute(() -> {
+            List<String> skipped = new ArrayList<>();
+            try {
+                List<RouteDefinition> result = routeModule.getRoutesUseCase().scan(skipped);
+                handler.post(() -> {
+                    if (cleared) return;
+                    routes.setValue(result);
+                    if (!skipped.isEmpty()) loadNotice.setValue(R.string.route_skipped);
+                    if (selectedRoute.getValue() != null || selectedId == null) return;
+                    for (RouteDefinition item : result) {
+                        if (selectedId.equals(item.getId())) { selectRoute(item); break; }
+                    }
+                });
+            } catch (Exception e) { loadNotice.postValue(R.string.route_load_failed); }
+        });
     }
 
     public void selectRoute(RouteDefinition routeDefinition) {
         selectedRoute.setValue(routeDefinition);
         updateRouteInCollection(routeDefinition);
         updateSimulationAvailability();
-    }
-
-    public void selectRouteById(String routeId) throws IOException {
-        for (RouteDefinition routeDefinition : routeModule.getRoutesUseCase().execute()) {
-            if (routeDefinition.getId().equals(routeId)) {
-                selectedRoute.setValue(routeDefinition);
-                updateSimulationAvailability();
-                break;
-            }
-        }
     }
 
     public RouteDefinition saveRoute(String routeName, List<RoutePoint> points, RouteShareInfo shareInfo) throws IOException {
@@ -179,15 +209,36 @@ public final class RouteRunViewModel extends AndroidViewModel {
         return routeDefinition;
     }
 
-    public void startSimulation(RouteSimulationConfig config, LocationSimulationGateway gateway) {
-        prepareSimulation(config, gateway);
+    public boolean isLinked() { return linked && Boolean.TRUE.equals(running.getValue()); }
+    public void reloadServiceSettings() { gateway.reload(); }
+
+    public void startSession(RouteSimulationConfig config, RoutePoint seed, boolean stepMode) {
         handler.removeCallbacks(simulationRunnable);
-        simulationRunnable.run();
+        try {
+            prepareSimulation(config, gateway);
+            gateway.start(seed);
+            acknowledgeCompletion();
+            runId++;
+            linked = stepMode;
+            if (!linked) {
+                nextTick = SystemClock.uptimeMillis();
+                simulationRunnable.run();
+            }
+        } catch (RuntimeException failure) {
+            stopSimulation();
+            throw failure;
+        }
     }
 
-    public void startLinkedSimulation(RouteSimulationConfig config, LocationSimulationGateway gateway) {
-        prepareSimulation(config, gateway);
-        handler.removeCallbacks(simulationRunnable);
+    public void acknowledgeCompletion() {
+        prefs.setRouteCompletionPending(false);
+        simulationCompletedEvent.setValue(null);
+    }
+
+    private void complete() {
+        prefs.setRouteCompletionPending(true);
+        stopSimulation();
+        simulationCompletedEvent.setValue(runId);
     }
 
     public SimulationFrame advanceSimulationOnceAndGetFrame() {
@@ -212,8 +263,7 @@ public final class RouteRunViewModel extends AndroidViewModel {
                 nextFrame.getBearing()
         );
         if (nextFrame.isFinished()) {
-            simulationCompletedEvent.setValue(SystemClock.elapsedRealtime());
-            stopSimulation();
+            complete();
             return nextFrame;
         }
         return nextFrame;
@@ -237,38 +287,28 @@ public final class RouteRunViewModel extends AndroidViewModel {
         simulationConfig = config;
         simulationEngine.updateConfig(config);
         if (simulationEngine.isFinished()) {
-            simulationCompletedEvent.setValue(SystemClock.elapsedRealtime());
-            stopSimulation();
+            complete();
             return;
         }
-        if (Boolean.TRUE.equals(running.getValue())) {
+        if (!linked && Boolean.TRUE.equals(running.getValue())) {
             handler.removeCallbacks(simulationRunnable);
-            handler.postDelayed(simulationRunnable, simulationConfig.getTickMillis());
+            nextTick = SystemClock.uptimeMillis() + simulationConfig.getTickMillis();
+            handler.postAtTime(simulationRunnable, nextTick);
         }
         updateSimulationAvailability();
     }
 
     public void replaceSelectedRoute(RouteDefinition routeDefinition) {
-        if (routeDefinition == null) {
+        if (!RouteSimulationEngine.hasDistance(routeDefinition)) {
             return;
         }
         selectedRoute.setValue(routeDefinition);
-        updateRouteInCollection(routeDefinition);
         if (simulationEngine != null
                 && activeRouteId != null
                 && activeRouteId.equals(routeDefinition.getId())) {
             simulationEngine.updateRoute(routeDefinition);
         }
         updateSimulationAvailability();
-    }
-
-    public RouteDefinition persistRouteEdits(RouteDefinition routeDefinition) throws IOException {
-        return routeModule.updateRouteUseCase().execute(
-                routeDefinition.getId(),
-                routeDefinition.getName(),
-                routeDefinition.getPoints(),
-                routeDefinition.getShareInfo()
-        );
     }
 
     public boolean hasActiveSimulation() {
@@ -282,8 +322,11 @@ public final class RouteRunViewModel extends AndroidViewModel {
     }
 
     public void stopSimulation() {
+        gateway.stop();
+        linked = false;
         handler.removeCallbacks(simulationRunnable);
         simulationEngine = null;
+        linkedRemainder = 0;
         activeRouteId = null;
         locationSimulationGateway = null;
         simulationConfig = null;
@@ -294,6 +337,8 @@ public final class RouteRunViewModel extends AndroidViewModel {
 
     @Override
     protected void onCleared() {
+        cleared = true;
+        loader.shutdownNow();
         stopSimulation();
         super.onCleared();
     }

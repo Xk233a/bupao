@@ -15,6 +15,13 @@ import java.util.Arrays;
 import java.util.Random;
 
 public class RouteSimulationEngineTest {
+    @Test(expected = IllegalArgumentException.class)
+    public void rejectsRepeatedPointsBeforeStarting() {
+        RoutePoint p = buildRoute().getPoints().get(0);
+        new RouteSimulationEngine(new RouteDefinition("flat", "flat", 0, 0, Arrays.asList(p, p), null),
+                new RouteSimulationConfig(RouteSimulationConfig.Mode.SPEED, 5d, 0d, 100000, false, 1000L));
+    }
+
     @Test
     public void next_usesCadenceFormulaWhenCadenceModeIsSelected() {
         RouteSimulationEngine engine = new RouteSimulationEngine(

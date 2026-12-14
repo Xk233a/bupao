@@ -69,6 +69,9 @@ public final class RouteSimulationEngine {
         this.routeDefinition = routeDefinition;
         this.config = config;
         this.routeDistanceMeters = calculateRouteDistanceMeters(routeDefinition.getPoints());
+        if (!(routeDistanceMeters > 0) || !Double.isFinite(routeDistanceMeters)) {
+            throw new IllegalArgumentException("路线没有有效距离");
+        }
         this.random = random;
     }
 
@@ -87,7 +90,11 @@ public final class RouteSimulationEngine {
         double resolvedSpeed = resolveCurrentSpeedMetersPerSecond();
         double distanceStep = resolvedSpeed * (config.getTickMillis() / 1000.0d);
 
+        int budget = 2048;
         while (distanceStep >= 0 && !finished && pendingAutoSwitchRoute == null) {
+            if (--budget == 0) {
+                return remember(new SimulationFrame(currentPoint, 0f, 0f, false, completedLoops));
+            }
             double segmentDistance = distanceMeters(currentPoint, nextPoint);
             if (segmentDistance <= MINIMUM_ROUTE_SEGMENT_DISTANCE_METERS) {
                 advanceSegment(points);
@@ -129,7 +136,9 @@ public final class RouteSimulationEngine {
             RouteDefinition target = pendingAutoSwitchRoute;
             pendingAutoSwitchRoute = null;
             switchRoute(target, EntryPolicy.NEAREST_POINT);
-            return transitionPath != null ? nextTransitionFrame() : next();
+            if (transitionPath != null) return nextTransitionFrame();
+            return remember(new SimulationFrame(routeDefinition.getPoints().get(currentSegmentIndex),
+                    0f, 0f, false, completedLoops));
         }
         RoutePoint lastPoint = applyNaturalAltitudeVariation(points.get(points.size() - 1));
         return remember(new SimulationFrame(lastPoint, 0f, 0f, true, completedLoops));
@@ -195,8 +204,12 @@ public final class RouteSimulationEngine {
         }
     }
 
+    public static boolean hasDistance(RouteDefinition route) {
+        return route != null && route.hasEnoughPoints() && calculateRouteDistanceMeters(route.getPoints()) > 0;
+    }
+
     public void updateRoute(RouteDefinition routeDefinition) {
-        if (routeDefinition == null || !routeDefinition.hasEnoughPoints()) {
+        if (!hasDistance(routeDefinition)) {
             throw new IllegalArgumentException("routeDefinition must contain at least two points");
         }
         double distanceTraveledInCurrentLoop = resolveDistanceTraveledInCurrentLoop(this.routeDefinition.getPoints());
@@ -210,7 +223,7 @@ public final class RouteSimulationEngine {
     }
 
     public void switchRoute(RouteDefinition newRoute, EntryPolicy entryPolicy) {
-        if (newRoute == null || !newRoute.hasEnoughPoints()) {
+        if (!hasDistance(newRoute)) {
             throw new IllegalArgumentException("newRoute must contain at least two points");
         }
         if (entryPolicy == null) {
@@ -277,7 +290,7 @@ public final class RouteSimulationEngine {
     }
 
     public void enqueueRoute(RouteDefinition route) {
-        if (route == null || !route.hasEnoughPoints()) {
+        if (!hasDistance(route)) {
             throw new IllegalArgumentException("route must contain at least two points");
         }
         routeQueue.add(route);
@@ -600,15 +613,16 @@ public final class RouteSimulationEngine {
         return start + ((end - start) * ratio);
     }
 
-    private double calculateRouteDistanceMeters(List<RoutePoint> points) {
+    private static double calculateRouteDistanceMeters(List<RoutePoint> points) {
         double totalDistance = 0d;
         for (int index = 0; index < points.size() - 1; index++) {
-            totalDistance += distanceMeters(points.get(index), points.get(index + 1));
+            double distance = distanceMeters(points.get(index), points.get(index + 1));
+            if (distance > MINIMUM_ROUTE_SEGMENT_DISTANCE_METERS) totalDistance += distance;
         }
         return totalDistance;
     }
 
-    private double distanceMeters(RoutePoint start, RoutePoint end) {
+    private static double distanceMeters(RoutePoint start, RoutePoint end) {
         double lat1 = Math.toRadians(start.getWgsLatitude());
         double lat2 = Math.toRadians(end.getWgsLatitude());
         double deltaLat = lat2 - lat1;

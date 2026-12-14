@@ -44,7 +44,7 @@ public class ServiceGo extends Service {
     public static final double DEFAULT_ALT = 55.0D;
     public static final float DEFAULT_BEA = 0.0F;
 
-    private static final int HANDLER_MSG_ID = 0;
+    private static final int HANDLER_MSG_ID = 1;
     private static final String SERVICE_GO_HANDLER_NAME = "ServiceGoLocation";
     private static final int SERVICE_GO_NOTE_ID = 1;
     private static final String SERVICE_GO_NOTE_CHANNEL_ID = "SERVICE_GO_NOTE";
@@ -54,12 +54,8 @@ public class ServiceGo extends Service {
     private static final float GPS_KEEPALIVE_MIN_DISTANCE_METERS = 0f;
     private static final float NETWORK_KEEPALIVE_MIN_DISTANCE_METERS = 0f;
 
-    private double mCurLat = DEFAULT_LAT;
-    private double mCurLng = DEFAULT_LNG;
-    private double mCurAlt = DEFAULT_ALT;
-    private float mCurBea = DEFAULT_BEA;
-    private double mSpeed = 1.2;
-    private boolean isStop = false;
+    private LocationPoint current; // confined to the location worker
+    private volatile boolean isStop;
     private int satelliteCount = SimulationPrefsStore.DEFAULT_NMEA_SATELLITE_COUNT;
     private int signalQuality = SimulationPrefsStore.DEFAULT_NMEA_SIGNAL_QUALITY;
     private float hdop = SimulationPrefsStore.DEFAULT_NMEA_HDOP;
@@ -111,33 +107,19 @@ public class ServiceGo extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent != null) {
-            mCurLng = intent.getDoubleExtra(LNG_MSG_ID, DEFAULT_LNG);
-            mCurLat = intent.getDoubleExtra(LAT_MSG_ID, DEFAULT_LAT);
-            mCurAlt = intent.getDoubleExtra(ALT_MSG_ID, DEFAULT_ALT);
+        if (intent == null || !intent.hasExtra(LNG_MSG_ID) || !intent.hasExtra(LAT_MSG_ID)) {
+            stopSelf(startId);
+            return START_NOT_STICKY;
         }
-        reloadNmeaSimulationSettings();
-        stopGpsKeepAlive();
-        initGpsKeepAlive();
-        return START_STICKY;
+        mBinder.setMotion(intent.getDoubleExtra(LNG_MSG_ID, DEFAULT_LNG),
+                intent.getDoubleExtra(LAT_MSG_ID, DEFAULT_LAT),
+                intent.getDoubleExtra(ALT_MSG_ID, DEFAULT_ALT), 0f, DEFAULT_BEA);
+        return START_NOT_STICKY;
     }
 
     @Override
     public void onTaskRemoved(Intent rootIntent) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            XLog.w("SERVICEGO: skip foreground-service self restart after task removal on Android 12+");
-            super.onTaskRemoved(rootIntent);
-            return;
-        }
-        Intent restartIntent = new Intent(getApplicationContext(), ServiceGo.class);
-        restartIntent.putExtra(LNG_MSG_ID, mCurLng);
-        restartIntent.putExtra(LAT_MSG_ID, mCurLat);
-        restartIntent.putExtra(ALT_MSG_ID, mCurAlt);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            startForegroundService(restartIntent);
-        } else {
-            startService(restartIntent);
-        }
+        stopSelf();
         super.onTaskRemoved(rootIntent);
     }
 
@@ -145,7 +127,7 @@ public class ServiceGo extends Service {
     public void onDestroy() {
         isStop = true;
         if (mLocHandler != null) {
-            mLocHandler.removeMessages(HANDLER_MSG_ID);
+            mLocHandler.removeCallbacksAndMessages(null);
         }
         if (mLocHandlerThread != null) {
             mLocHandlerThread.quit();
@@ -215,16 +197,15 @@ public class ServiceGo extends Service {
         mLocHandler = new Handler(mLocHandlerThread.getLooper()) {
             @Override
             public void handleMessage(@NonNull android.os.Message msg) {
-                if (isStop) {
+                if (isStop || current == null) {
                     return;
                 }
                 reloadNmeaSimulationSettings();
-                injectEnhancedLocation(new LocationPoint(mCurLng, mCurLat, mCurAlt, (float) mSpeed, mCurBea));
-                sendEmptyMessageDelayed(HANDLER_MSG_ID, updateIntervalMillis);
+                injectEnhancedLocation(current);
+                if (!isStop) sendEmptyMessageDelayed(HANDLER_MSG_ID, updateIntervalMillis);
             }
         };
 
-        mLocHandler.sendEmptyMessage(HANDLER_MSG_ID);
     }
 
     private void initGpsKeepAlive() {
@@ -244,6 +225,8 @@ public class ServiceGo extends Service {
                 gpsKeepaliveRegistered = true;
                 XLog.d("SERVICEGO: gps keepalive registered");
             }
+        } catch (SecurityException denied) {
+            XLog.w("Location permission unavailable", denied);
         } catch (Exception exception) {
             XLog.e("SERVICEGO: ERROR - register gps keepalive");
         }
@@ -259,6 +242,8 @@ public class ServiceGo extends Service {
                 networkKeepaliveRegistered = true;
                 XLog.d("SERVICEGO: network keepalive registered");
             }
+        } catch (SecurityException denied) {
+            XLog.w("Location permission unavailable", denied);
         } catch (Exception exception) {
             XLog.e("SERVICEGO: ERROR - register network keepalive");
         }
@@ -465,23 +450,18 @@ public class ServiceGo extends Service {
     }
 
     public class ServiceGoBinder extends Binder {
-        public void setPosition(double lng, double lat, double alt) {
-            setMotion(lng, lat, alt, (float) mSpeed, mCurBea);
-        }
-
         public void setMotion(double lng, double lat, double alt, float speed, float bearing) {
-            mLocHandler.removeMessages(HANDLER_MSG_ID);
-            reloadNmeaSimulationSettings();
-            mCurLng = lng;
-            mCurLat = lat;
-            mCurAlt = alt;
-            mSpeed = speed;
-            mCurBea = bearing;
-            mLocHandler.sendEmptyMessage(HANDLER_MSG_ID);
+            LocationPoint frame = new LocationPoint(lng, lat, alt, speed, bearing);
+            mLocHandler.post(() -> {
+                if (isStop) return;
+                current = frame;
+                mLocHandler.removeMessages(HANDLER_MSG_ID);
+                mLocHandler.sendEmptyMessage(HANDLER_MSG_ID);
+            });
         }
 
         public void reloadSimulationSettings() {
-            reloadNmeaSimulationSettings();
+            mLocHandler.post(ServiceGo.this::reloadNmeaSimulationSettings);
         }
     }
 
