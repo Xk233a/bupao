@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <code>v3.1.0</code> · <code>com.xkstudio.bupao</code> · Android 9+ · GPL-3.0
+  <code>v3.2.0-beta.1</code> · <code>com.xkstudio.bupao</code> · Android 9+ · GPL-3.0
 </p>
 
 <p align="center">
@@ -25,7 +25,7 @@
 
 典型流程是：**绘制路线 → 保存到路线库 → 选择路线 → 设置速度或步频等参数 → 开始模拟**。当前版本还提供路线队列切换、真实跑步联动、悬浮窗、NMEA 信号模拟、配置导出与导入、更新检查。路线模拟参数新增离线 OCR 自动切线彩蛋（神秘功能）。
 
-- 当前版本：`v3.1.0`（versionCode `30100`）
+- 当前测试版：`v3.2.0-beta.1`（versionCode `30101`），正式版仍为 `v3.1.0`。
 - 应用包名：`com.xkstudio.bupao`
 - 源码命名空间：`com.acooldog.toolbox`（历史沿用）
 - 最低系统：Android 9（API 28）
@@ -245,7 +245,7 @@ https://raw.githubusercontent.com/Xk233a/bupao/main/update.json
 
 `tag_name`（或 `update.json` 中的 `version`）高于当前安装包的 `versionName` 时提示更新；下载地址只接受本项目 GitHub Releases 下的 `.apk` 文件。自动检查成功后会记录时间，24 小时内不再自动检查；手动“检查更新”不受此间隔限制。
 
-发布新版本时，GitHub Release 的 tag 应与 `app/build.gradle` 中的 `versionName` 保持一致，并同步更新 `update.json`。当前 Release 附件名为 `PaDouBuPao_arm64-v8a_release.apk`。
+GitHub Release 标签与 `app/build.gradle` 的 `versionName` 保持一致。Debug、Release 分目录输出，文件名均为 `bupao_arm64_v8a_<versionName>.apk`，例如 `bupao_arm64_v8a_v3.2.0-beta.1.apk`。带预发布后缀的标签发布为 Pre-release，保留正式版的 `update.json`。发布正式版时同步更新清单版本号与 APK 下载地址。
 
 ## 当前状态与已知限制
 

@@ -2,6 +2,12 @@
 
 此文件记录「不跑」（早期名为「跑都不跑」）各版本的重要变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [v3.2.0-beta.1] - 2026-12-14
+
+- 使用 Mochi Compose 重做首页、路线库、设置、地图操作面板、悬浮窗和弹窗，补齐英文文案。
+- 修复弹层触摸穿透、关闭面板后异步弹窗重新出现等问题。
+- APK 统一命名为 `bupao_arm64_v8a_<versionName>.apk`。测试版不进入正式更新渠道，可检测同版本号的后续正式版。
+
 ## [v3.1.0] - 2026-12-13
 
 Android `versionCode` 为 `30100`。

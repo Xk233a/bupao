@@ -58,8 +58,8 @@ android {
         applicationId "com.xkstudio.bupao"
         minSdkVersion 28
         targetSdkVersion 36
-        versionCode 30100
-        versionName 'v3.1.0' // https://semver.org/lang/zh-CN/
+        versionCode 30101
+        versionName 'v3.2.0-beta.1' // https://semver.org/lang/zh-CN/
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         resourceConfigurations += ['zh', 'zh-rCN', 'en', 'en-rUS']
         ndk {
@@ -145,19 +145,10 @@ android {
 //        abortOnError false
 //    }
 
-    // 指定输出的可执行程序的名字
+    // Debug 与 Release 位于不同目录，使用相同的 APK 命名规则。
     applicationVariants.configureEach { variant ->
         variant.outputs.configureEach { output ->
-            def outputFile = output.outputFile
-            if (outputFile != null && outputFile.name.endsWith('.apk')) {
-                def fileName
-                if (variant.buildType.name == 'release') {
-                    fileName = "跑都不跑_${defaultConfig.versionName}_arm64-v8a_release.apk"
-                } else {
-                    fileName = "跑都不跑_${defaultConfig.versionName}_arm64-v8a_debug.apk"
-                }
-                outputFileName=fileName
-            }
+            output.outputFileName = "bupao_arm64_v8a_${variant.versionName}.apk"
         }
     }
 }

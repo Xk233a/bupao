@@ -129,11 +129,17 @@ public final class GiteeReleaseChecker {
                 return false;
             }
         }
-        return false;
+        // GitHub latest 和备用清单只发布正式版。同号正式版可升级覆盖测试版。
+        return currentVersion != null && currentVersion.contains("-")
+                && latestVersion != null && !latestVersion.contains("-");
     }
 
     private int[] parseVersion(String version) {
         String normalized = version == null ? "" : version.trim().toLowerCase().replace("v", "");
+        int suffix = normalized.indexOf('-');
+        if (suffix >= 0) {
+            normalized = normalized.substring(0, suffix);
+        }
         String[] parts = normalized.split("\\.");
         int[] result = new int[]{0, 0, 0};
         for (int i = 0; i < result.length && i < parts.length; i++) {

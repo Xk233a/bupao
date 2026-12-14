@@ -1,6 +1,6 @@
 ﻿name: 发布流水线
 
-# 正式发布：仅 v* tag 或手动触发（手动时必须选中对应 tag）。
+# 仅 v* tag 或手动触发。带预发布后缀的版本不进入正式更新渠道。
 # 与 ci.yml 的构建验证分离；密钥只用 BUPAO_RELEASE_*，缺 Secrets 直接失败，不允许用其他签名发布。
 
 on:
@@ -28,17 +28,18 @@ jobs:
     env:
       MAPS_API_KEY: ${{ secrets.BUPAO_MAPS_API_KEY }}
       RELEASE_TAG: ${{ github.ref_name }}
+      APK_PATH: app/build/outputs/apk/release/bupao_arm64_v8a_${{ github.ref_name }}.apk
       # 正式发布密钥证书 SHA-1（公开信息，用于防止用错签名）
       EXPECTED_CERT_SHA1: 96A962793823802D21320A0DC958217BEEBC0252
     steps:
       - name: 检出代码
         uses: actions/checkout@v4
 
-      - name: 校验 tag、versionName 与 update.json 一致
+      - name: 校验版本标签、APK 名与正式更新清单
         run: |
           set -euo pipefail
-          if [ "${{ github.ref_type }}" != "tag" ]; then
-            echo "::error::发布流水线只能在 tag 上运行（当前 ref: ${{ github.ref }}）。请推送 v* tag，或在手动触发时选择对应 tag。"
+          if [[ "$GITHUB_REF_TYPE" != tag || ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.]+)?$ ]]; then
+            echo "::error::请选择版本标签，例如 v3.2.0 或 v3.2.0-beta.1"
             exit 1
           fi
           version_name=$(sed -n "s/.*versionName '\([^']*\)'.*/\1/p" app/build.gradle | head -n1)
@@ -48,8 +49,16 @@ jobs:
             echo "::error::versionName ($version_name) 与 tag ($RELEASE_TAG) 不一致"
             exit 1
           fi
-          if [ "$update_version" != "$RELEASE_TAG" ]; then
+          if [[ "$RELEASE_TAG" == *-* ]]; then
+            if [[ -z "$update_version" || "$update_version" == *-* ]]; then
+              echo "::error::预发布必须保留 update.json 的正式版本"
+              exit 1
+            fi
+          elif [ "$update_version" != "$RELEASE_TAG" ]; then
             echo "::error::update.json 版本 ($update_version) 与 tag ($RELEASE_TAG) 不一致，请先同步 update.json"
+            exit 1
+          elif [[ "$(jq -r .download_url update.json)" != */"${APK_PATH##*/}" ]]; then
+            echo "::error::请同步 update.json 中的 APK 文件名"
             exit 1
           fi
 
@@ -91,18 +100,18 @@ jobs:
       - name: 校验 APK 签名指纹
         run: |
           set -euo pipefail
-          apk=$(ls app/build/outputs/apk/release/*.apk | head -n1)
+          apk="$APK_PATH"
+          test -s "$apk"
           apksigner="$ANDROID_HOME/build-tools/36.1.0/apksigner"
           if [ ! -x "$apksigner" ]; then
             apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -n1)
           fi
-          sha1=$("$apksigner" verify --print-certs "$apk" | sed -n 's/.*SHA-1 digest: \([0-9A-F:]*\)/\1/p' | head -n1 | tr -d ':' | tr '[:lower:]' '[:upper:]')
+          sha1=$("$apksigner" verify --print-certs "$apk" | sed -n 's/.*SHA-1 digest: \([0-9A-Fa-f:]*\)/\1/p' | head -n1 | tr -d ':' | tr '[:lower:]' '[:upper:]')
           echo "APK signer SHA-1: $sha1"
           if [ "$sha1" != "$EXPECTED_CERT_SHA1" ]; then
             echo "::error::APK 签名指纹不是正式发布密钥"
             exit 1
           fi
-          cp "$apk" PaDouBuPao_arm64-v8a_release.apk
 
       - name: 发布 GitHub Release
         uses: softprops/action-gh-release@v2
@@ -111,15 +120,16 @@ jobs:
           name: 不跑 ${{ github.ref_name }}
           body: ${{ inputs.notes }}
           generate_release_notes: true
-          files: PaDouBuPao_arm64-v8a_release.apk
+          files: ${{ env.APK_PATH }}
           draft: false
-          prerelease: false
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          make_latest: ${{ contains(github.ref_name, '-') && 'false' || 'true' }}
           fail_on_unmatched_files: true
 
       - name: 上传构建产物
         uses: actions/upload-artifact@v4
         with:
           name: bupao-release-${{ github.ref_name }}
-          path: PaDouBuPao_arm64-v8a_release.apk
+          path: ${{ env.APK_PATH }}
           if-no-files-found: error
           retention-days: 14

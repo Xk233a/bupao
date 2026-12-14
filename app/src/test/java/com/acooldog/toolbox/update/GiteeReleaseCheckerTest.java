@@ -18,6 +18,14 @@ public class GiteeReleaseCheckerTest {
     }
 
     @Test
+    public void betaCanUpgradeToStableWithTheSameVersion() {
+        GiteeReleaseChecker checker = new GiteeReleaseChecker(null);
+        assertTrue(checker.isNewerThan("v3.2.0", "v3.2.0-beta.1"));
+        assertFalse(checker.isNewerThan("v3.1.0", "v3.2.0-beta.1"));
+        assertFalse(checker.isNewerThan("v3.2.0-beta.1", "v3.2.0"));
+    }
+
+    @Test
     public void parsesFallbackManifest() throws Exception {
         GiteeReleaseInfo release = GiteeReleaseChecker.parseFallbackManifest(
                 "{\"version\":\"v2.4.1\",\"name\":\"release\",\"body\":\"notes\"," +
