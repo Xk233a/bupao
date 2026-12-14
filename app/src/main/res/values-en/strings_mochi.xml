@@ -1,4 +1,16 @@
 <resources>
+    <string name="route_location_init_failed">Could not start location services.</string>
+    <string name="route_location_wait">Waiting for a location. Try again shortly.</string>
+    <string name="route_save_two_points">Add at least two points before saving.</string>
+    <string name="route_pick_empty">Create, import or download a route first.</string>
+    <string name="route_pick_first">Choose a route first.</string>
+    <string name="route_stop_first">Stop the current simulation first.</string>
+    <string name="route_preset_label">%1$s [%2$s] · Loops: %3$d</string>
+    <string name="route_author_unknown">Anonymous</string>
+    <string name="monitor_active">Running</string>
+    <string name="monitor_inactive">Stopped</string>
+    <string name="ringtone_load_failed">Could not load system ringtones. Try again later.</string>
+    <string name="route_loop_invalid">Enter a positive whole number for the loop count.</string>
     <string name="tab_home">Home</string>
     <string name="tab_routes">Routes</string>
     <string name="recent_routes">Recently edited</string>

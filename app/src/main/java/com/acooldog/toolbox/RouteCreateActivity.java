@@ -7,25 +7,12 @@ import android.graphics.Paint;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.text.InputType;
 import android.text.TextUtils;
-import android.view.View;
-import android.widget.Button;
-import android.widget.CheckBox;
-import android.widget.EditText;
-import android.widget.ImageButton;
-import android.widget.LinearLayout;
-import android.widget.ListView;
-import android.widget.RadioGroup;
-import android.widget.SearchView;
-import android.widget.SimpleAdapter;
-import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.ActionBar;
 import com.acooldog.toolbox.ui.RouteDialogs;
-import androidx.compose.ui.platform.ComposeView;
 import androidx.lifecycle.ViewModelProvider;
 
 import com.acooldog.toolbox.route.domain.model.RouteDefinition;
@@ -79,10 +66,8 @@ import com.baidu.mapapi.search.route.WalkingRouteResult;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -518,7 +503,7 @@ public class RouteCreateActivity extends BaseActivity {
         try {
             locationClient = new LocationClient(getApplicationContext());
         } catch (Exception exception) {
-            GoUtils.DisplayToast(this, "定位组件初始化失败");
+            GoUtils.DisplayToast(this, getString(R.string.route_location_init_failed));
             return;
         }
         locationClient.registerLocationListener(new BDAbstractLocationListener() {
@@ -662,7 +647,7 @@ public class RouteCreateActivity extends BaseActivity {
 
     private void moveToCurrentLocation() {
         if (currentLocation == null) {
-            GoUtils.DisplayToast(this, "正在定位，请稍后重试");
+            GoUtils.DisplayToast(this, getString(R.string.route_location_wait));
             return;
         }
         baiduMap.animateMapStatus(MapStatusUpdateFactory.newLatLngZoom(currentLocation, DEFAULT_ZOOM_LEVEL));
@@ -1023,7 +1008,7 @@ public class RouteCreateActivity extends BaseActivity {
             return;
         }
         if (!viewModel.canSave()) {
-            GoUtils.DisplayToast(this, "至少绘制两个点后才能保存");
+            GoUtils.DisplayToast(this, getString(R.string.route_save_two_points));
             return;
         }
 
@@ -1043,7 +1028,7 @@ public class RouteCreateActivity extends BaseActivity {
                             }
                             runOnUiThread(() -> {
                                 if (isDestroyed() || isFinishing()) return;
-                                GoUtils.DisplayToast(this, getString(R.string.route_saved_notice));
+                                GoUtils.DisplayToast(getApplicationContext(), getString(R.string.route_saved_notice));
                                 finish();
                             });
                         } catch (Exception exception) {

@@ -14,7 +14,7 @@
         android:id="@+id/route_privacy_mask_panel"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_above="@+id/layout_run_bottom_control"
+        android:clickable="true"
         android:visibility="gone" />
 
     <androidx.compose.ui.platform.ComposeView

@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.acooldog.toolbox.R
+import com.acooldog.toolbox.BaseActivity
 import com.acooldog.toolbox.ui.theme.PaodouTheme
 import kotlinx.collections.immutable.persistentListOf
 import ui.feice.mochi.basic.MochiButton
@@ -56,6 +57,7 @@ object RunPanelBinding {
         view.setContent {
             PaodouTheme {
                 RunPanel(state)
+                (view.context as? BaseActivity)?.routeNotices?.Host()
             }
         }
     }

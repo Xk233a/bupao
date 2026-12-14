@@ -2,7 +2,6 @@
 
 import android.content.Context
 import android.text.format.DateFormat
-import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -10,6 +9,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.acooldog.toolbox.R
+import com.acooldog.toolbox.utils.GoUtils
 import com.acooldog.toolbox.mystery.domain.*
 import com.acooldog.toolbox.mystery.service.MysteryMonitorBridge
 import com.acooldog.toolbox.route.domain.model.RouteDefinition
@@ -30,7 +30,7 @@ internal fun MysterySection(draft: SimulationDraft, provider: Supplier<List<Rout
     var editor by remember { mutableStateOf<CheckpointRouteMapping?>(null) }
     var editing by remember { mutableStateOf(false) }
     fun edit(mapping: CheckpointRouteMapping?) {
-        if (routes.isEmpty()) Toast.makeText(context, R.string.route_mystery_no_routes_available, Toast.LENGTH_SHORT).show()
+        if (routes.isEmpty()) GoUtils.DisplayToast(context, context.getString(R.string.route_mystery_no_routes_available))
         else {
             editor = mapping
             editing = true
@@ -84,7 +84,7 @@ internal fun MysterySection(draft: SimulationDraft, provider: Supplier<List<Rout
                     enabled = name.isNotBlank() && selected != null, onClick = {
                         val key = name.trim()
                         if (mappings.any { it !== editor && it.checkpointName == key }) {
-                            Toast.makeText(context, R.string.route_mystery_checkpoint_duplicate, Toast.LENGTH_SHORT).show()
+                            GoUtils.DisplayToast(context, context.getString(R.string.route_mystery_checkpoint_duplicate))
                         }
                         update(mappings.filterNot { it === editor || it.checkpointName == key } + CheckpointRouteMapping(key, selected!!.id))
                     }),
@@ -104,10 +104,9 @@ private fun diagnosticText(context: Context): String {
     val status = MysteryMonitorBridge.getInstance().diagnosticStatus
     val time = Date(status.updatedAtMillis)
     return context.getString(R.string.route_mystery_diagnostic_summary,
-        if (status.running) "运行中" else "未运行", status.sessionMessage,
+        context.getString(if (status.running) R.string.monitor_active else R.string.monitor_inactive), status.sessionMessage,
         if (status.width > 0) "${status.width}×${status.height}" else "—", status.frameState.label,
         status.ocrPreview.ifEmpty { "—" }, status.checkpoints?.activeCheckpoints ?: "—",
         status.checkpoints?.completedCheckpoints ?: "—", status.decision.ifEmpty { "—" }, status.lastAction.ifEmpty { "—" },
         if (status.updatedAtMillis == 0L) "—" else DateFormat.getDateFormat(context).format(time) + " " + DateFormat.getTimeFormat(context).format(time))
 }
-

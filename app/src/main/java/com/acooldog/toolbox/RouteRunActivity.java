@@ -11,7 +11,6 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.Point;
-import android.graphics.drawable.GradientDrawable;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
@@ -26,30 +25,12 @@ import android.os.Looper;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.provider.Settings;
-import android.text.Editable;
-import android.text.TextWatcher;
 import android.os.IBinder;
 import android.text.TextUtils;
-import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
-import android.widget.AdapterView;
-import android.widget.ArrayAdapter;
-import android.widget.Button;
-import android.widget.CheckBox;
-import android.widget.EditText;
-import android.widget.FrameLayout;
-import android.widget.ImageButton;
-import android.widget.ListView;
-import android.widget.LinearLayout;
-import android.widget.RadioGroup;
-import android.widget.ScrollView;
-import android.widget.SeekBar;
-import android.widget.Spinner;
-import android.widget.Switch;
-import android.widget.TextView;
 import android.view.WindowManager;
 
 import androidx.annotation.NonNull;
@@ -115,7 +96,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import android.view.ViewGroup;
 
 public class RouteRunActivity extends BaseActivity {
     public static final String EXTRA_ROUTE_ID = "route_id";
@@ -175,36 +155,6 @@ public class RouteRunActivity extends BaseActivity {
     private long lastHandledCompletionToken = -1L;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private Ringtone activeReminderRingtone;
-    private EditText settingsLinkRatioLeftInput;
-    private EditText settingsLinkRatioRightInput;
-    private EditText settingsStepsPerMeterInput;
-    private EditText settingsLoopInput;
-    private SeekBar settingsSatelliteSeekBar;
-    private TextView settingsSatelliteValueView;
-    private RadioGroup settingsSignalQualityGroup;
-    private SeekBar settingsHdopSeekBar;
-    private TextView settingsHdopValueView;
-    private SeekBar settingsUpdateIntervalSeekBar;
-    private TextView settingsUpdateIntervalValueView;
-    private Switch settingsNetworkSimulationSwitch;
-    private Switch settingsDynamicIntensitySwitch;
-    private EditText settingsIntensityRangeInput;
-    private SeekBar settingsIntensityFrequencySeekBar;
-    private TextView settingsIntensityFrequencyValueView;
-    private Switch settingsPathVariationSwitch;
-    private EditText settingsPathVariationInput;
-    private Switch settingsAltitudeVariationSwitch;
-    private EditText settingsAltitudeBaseInput;
-    private EditText settingsAltitudeVariationRangeInput;
-    private EditText settingsAltitudeHeightInput;
-    private SeekBar settingsAltitudeProbabilitySeekBar;
-    private TextView settingsAltitudeProbabilityValueView;
-    private Switch settingsFloatingWindowSwitch;
-    private SeekBar settingsFloatingWindowScaleSeekBar;
-    private SeekBar settingsFloatingWindowButtonSizeSeekBar;
-    private TextView settingsFloatingWindowScaleView;
-    private TextView settingsFloatingWindowButtonSizeView;
-    private View settingsFloatingWindowPreview;
     private final Runnable reminderReplayRunnable = this::replayCompletionReminder;
     private Vibrator vibrator;
     private int selectedEditableRoutePointIndex = -1;
@@ -496,7 +446,6 @@ public class RouteRunActivity extends BaseActivity {
             panelState.setRouteLabel(getString(R.string.route_current_format, buildRouteLabel(routeDefinition)));
             drawRoute(routeDefinition, !liveRouteEditVerticesVisible);
             updatePrivacyMask(routeDefinition);
-            updateFloatingWindowRoute(routeDefinition);
             persistSimulationPrefs();
             updateLiveRouteEditHint();
             renderToggleButtonState();
@@ -573,7 +522,7 @@ public class RouteRunActivity extends BaseActivity {
     private void showRoutePicker() {
         List<RouteDefinition> routes = viewModel.getRoutes().getValue();
         if (routes == null || routes.isEmpty()) {
-            GoUtils.DisplayToast(this, "请先创建、导入或下载路线");
+            GoUtils.DisplayToast(this, getString(R.string.route_pick_empty));
             return;
         }
         List<RunPanelState.PickerRoute> pickerRoutes = new ArrayList<>();
@@ -663,7 +612,6 @@ public class RouteRunActivity extends BaseActivity {
             }
         });
     }
-
 
     private void downloadSharedRoute(SharedRouteSummary summary) {
         GoUtils.DisplayToast(this, getString(R.string.route_shared_downloading));
@@ -767,7 +715,6 @@ public class RouteRunActivity extends BaseActivity {
                 R.string.route_nfc_manual_option, this::showManualNfcInputDialog);
     }
 
-
     private void loadSharedNfcEntriesForSimulation() {
         if (!GoUtils.isNetworkAvailable(this)) {
             GoUtils.DisplayToast(this, getString(R.string.app_error_network));
@@ -800,7 +747,6 @@ public class RouteRunActivity extends BaseActivity {
                 index -> applyNfcConfigAndQueue(items.get(index).entry));
     }
 
-
     private void showManualNfcInputDialog() {
         RouteDialogs.input(this, R.string.route_nfc_manual_title, null, R.string.route_nfc_manual_confirm,
                 RouteDialogs.Field.NFC, prefsStore.getNfcUrl(), prefsStore.getNfcPackageName(),
@@ -818,7 +764,6 @@ public class RouteRunActivity extends BaseActivity {
                     return true;
                 });
     }
-
 
     private void applyNfcConfigAndQueue(SharedNfcEntry entry) {
         String source = TextUtils.isEmpty(entry.getSource()) ? "manual" : entry.getSource();
@@ -880,7 +825,7 @@ public class RouteRunActivity extends BaseActivity {
 
         RouteDefinition routeDefinition = viewModel.getSelectedRoute().getValue();
         if (routeDefinition == null) {
-            GoUtils.DisplayToast(this, "请先选择路线");
+            GoUtils.DisplayToast(this, getString(R.string.route_pick_first));
             return;
         }
         if (!ensureSimulationReady()) {
@@ -1086,7 +1031,10 @@ public class RouteRunActivity extends BaseActivity {
         if (event == null || !liveRouteEditEnabled || !liveRouteEditVerticesVisible) {
             return false;
         }
-        if (panelState != null && panelState.getCompletionVisible()) {
+        if (panelState != null && (panelState.getCompletionVisible() || panelState.getPickerVisible())) {
+            return false;
+        }
+        if (RouteDialogs.isShowing(this)) {
             return false;
         }
         if (privacyMaskPanel != null && privacyMaskPanel.getVisibility() == View.VISIBLE) {
@@ -1709,7 +1657,7 @@ public class RouteRunActivity extends BaseActivity {
             throw new IllegalArgumentException("simulation value is required");
         }
         double value = Double.parseDouble(raw);
-        if (value <= 0d) {
+        if (!Double.isFinite(value) || value <= 0d) {
             throw new IllegalArgumentException("simulation value must be positive");
         }
         return value;
@@ -1717,14 +1665,13 @@ public class RouteRunActivity extends BaseActivity {
 
     private int parseLoopCount(String rawInput) {
         String raw = rawInput == null ? "" : rawInput.trim();
-        if (TextUtils.isEmpty(raw)) {
-            throw new IllegalArgumentException("loop count is required");
+        try {
+            int value = Integer.parseInt(raw);
+            if (value > 0) return value;
+        } catch (NumberFormatException ignored) {
+            // Empty, non-numeric and overflowing inputs share the same validation message.
         }
-        int value = Integer.parseInt(raw);
-        if (value <= 0) {
-            throw new IllegalArgumentException("loop count must be positive");
-        }
-        return value;
+        throw new IllegalArgumentException(getString(R.string.route_loop_invalid));
     }
 
     private RouteSimulationConfig buildSimulationConfig(@Nullable RouteSimulationConfig.Mode modeOverride) {
@@ -1828,7 +1775,7 @@ public class RouteRunActivity extends BaseActivity {
         }
         Boolean running = viewModel.isRunning().getValue();
         if (running != null && running) {
-            GoUtils.DisplayToast(this, "请先停止当前模拟");
+            GoUtils.DisplayToast(this, getString(R.string.route_stop_first));
             return;
         }
         if (getSelectedSimulationMode() != RouteSimulationConfig.Mode.SPEED) {
@@ -1837,7 +1784,7 @@ public class RouteRunActivity extends BaseActivity {
         }
         RouteDefinition routeDefinition = viewModel.getSelectedRoute().getValue();
         if (routeDefinition == null) {
-            GoUtils.DisplayToast(this, "请先选择路线");
+            GoUtils.DisplayToast(this, getString(R.string.route_pick_first));
             return;
         }
         if (!ensureSimulationReady()) {
@@ -2006,7 +1953,7 @@ public class RouteRunActivity extends BaseActivity {
         }
         draft.show(this, () -> viewModel.getRoutes().getValue(), () -> saveSimulationSettings(draft),
                 () -> showReminderTonePickerDialog(draft), () -> promptUploadSimulationSettings(draft),
-                () -> loadSharedSimulationSettings(draft), this::stopReminderFeedback);
+                () -> loadSharedSimulationSettings(draft), this::stopTonePreview);
     }
 
     private boolean saveSimulationSettings(SimulationDraft d) {
@@ -2045,8 +1992,9 @@ public class RouteRunActivity extends BaseActivity {
             panelState.setMode(d.getMode());
             panelState.setSpeedText(d.getSpeed().trim());
             panelState.setCadenceText(d.getCadence().trim());
-            panelState.setLoopText(String.valueOf(loop));
+            panelState.setLoopText(String.valueOf(config.getLoopCount()));
             panelState.setSpeedFloat(d.getDynamic());
+            updateSimulationModeViews(getSelectedSimulationMode());
             prefsStore.saveRouteStepsPerMeter(steps);
             prefsStore.saveRouteIntensityVariationSettings(intensity, d.getFrequency() / 100f);
             prefsStore.saveRoutePathVariationSettings(d.getPath(), amplitude);
@@ -2119,26 +2067,23 @@ public class RouteRunActivity extends BaseActivity {
                 parsePositiveDouble(steps, getString(R.string.route_link_steps_per_meter_invalid)), 1000L);
     }
 
-
-
     private void loadSharedSimulationSettings(SimulationDraft draft) {
         if (!GoUtils.isNetworkAvailable(this)) {
             GoUtils.DisplayToast(this, getString(R.string.app_error_network));
             return;
         }
-        draft.setScanning(true);
-        draft.setScanProgress(0f);
+        if (!draft.beginLoading(SimulationDraft.Loading.PRESETS)) return;
         ioExecutor.execute(() -> {
             try {
                 List<SharedSimulationConfigEntry> items = ShareModule.from(getApplicationContext())
                         .shareApiClient().getSharedSimulationConfigs("");
                 runOnUiThread(() -> {
-                    draft.setScanning(false);
+                    if (!canPresentResult(draft)) return;
                     showSharedSimulationConfigPicker(items, draft);
                 });
             } catch (Exception exception) {
                 runOnUiThread(() -> {
-                    draft.setScanning(false);
+                    if (!canPresentResult(draft)) return;
                     GoUtils.DisplayToast(this, buildDetailedToast(R.string.route_settings_download_failed, exception));
                 });
             }
@@ -2182,7 +2127,7 @@ public class RouteRunActivity extends BaseActivity {
         if (Math.abs(value - Math.round(value)) < 0.000001d) {
             return String.valueOf(Math.round(value));
         }
-        return String.format(Locale.getDefault(), "%.2f", value).replaceAll("0+$", "").replaceAll("\\.$", "");
+        return String.format(Locale.ROOT, "%.2f", value).replaceAll("0+$", "").replaceAll("\\.$", "");
     }
 
     private void persistSimulationPrefsWithRatio(String ratioNumerator) {
@@ -2200,17 +2145,6 @@ public class RouteRunActivity extends BaseActivity {
         );
     }
 
-    private String requireNonEmpty(@Nullable EditText input, String errorMessage) {
-        if (input == null || input.getText() == null) {
-            throw new IllegalArgumentException(errorMessage);
-        }
-        String raw = input.getText().toString().trim();
-        if (TextUtils.isEmpty(raw)) {
-            throw new IllegalArgumentException(errorMessage);
-        }
-        return raw;
-    }
-
     private String requireNonEmpty(@Nullable String input, String errorMessage) {
         String raw = input == null ? "" : input.trim();
         if (TextUtils.isEmpty(raw)) {
@@ -2222,7 +2156,7 @@ public class RouteRunActivity extends BaseActivity {
     private double parsePositiveDouble(String raw, String errorMessage) {
         try {
             double value = Double.parseDouble(raw);
-            if (value <= 0d) {
+            if (!Double.isFinite(value) || value <= 0d) {
                 throw new IllegalArgumentException(errorMessage);
             }
             return value;
@@ -2234,7 +2168,7 @@ public class RouteRunActivity extends BaseActivity {
     private double parseNonNegativeDouble(String raw, String errorMessage) {
         try {
             double value = Double.parseDouble(raw);
-            if (value < 0d) {
+            if (!Double.isFinite(value) || value < 0d) {
                 throw new IllegalArgumentException(errorMessage);
             }
             return value;
@@ -2250,16 +2184,6 @@ public class RouteRunActivity extends BaseActivity {
         return resolved;
     }
 
-    private String resolveNumericSetting(@Nullable EditText input, String fallback, String errorMessage) {
-        if (input == null || input.getText() == null) {
-            return fallback;
-        }
-        String raw = input.getText().toString().trim();
-        String resolved = TextUtils.isEmpty(raw) ? fallback : raw;
-        parsePositiveDouble(resolved, errorMessage);
-        return resolved;
-    }
-
     private String resolveNonNegativeSetting(@Nullable String input, String fallback, String errorMessage) {
         String raw = input == null ? "" : input.trim();
         String resolved = TextUtils.isEmpty(raw) ? fallback : raw;
@@ -2267,351 +2191,25 @@ public class RouteRunActivity extends BaseActivity {
         return resolved;
     }
 
-    private String resolveNonNegativeSetting(@Nullable EditText input, String fallback, String errorMessage) {
-        if (input == null || input.getText() == null) {
-            return fallback;
-        }
-        String raw = input.getText().toString().trim();
-        String resolved = TextUtils.isEmpty(raw) ? fallback : raw;
-        parseNonNegativeDouble(resolved, errorMessage);
-        return resolved;
-    }
-
-    private void updateIntensityFrequencyValue(int progress) {
-        if (settingsIntensityFrequencyValueView == null) {
-            return;
-        }
-        settingsIntensityFrequencyValueView.setText(
-                getString(R.string.route_dynamic_intensity_frequency_value, progress / 100f)
-        );
-    }
-
-    private void updateSatelliteValue(int progress) {
-        if (settingsSatelliteValueView == null) {
-            return;
-        }
-        int satelliteCount = Math.max(
-                SimulationPrefsStore.MIN_NMEA_SATELLITE_COUNT,
-                Math.min(SimulationPrefsStore.MAX_NMEA_SATELLITE_COUNT, progress + 1)
-        );
-        settingsSatelliteValueView.setText(getString(R.string.route_nmea_satellite_value, satelliteCount));
-    }
-
-    private void updateHdopValue(int progress) {
-        if (settingsHdopValueView == null) {
-            return;
-        }
-        settingsHdopValueView.setText(getString(R.string.route_nmea_hdop_value, hdopProgressToValue(progress)));
-    }
-
-    private void updateUpdateIntervalValue(int progress) {
-        if (settingsUpdateIntervalValueView == null) {
-            return;
-        }
-        settingsUpdateIntervalValueView.setText(
-                getString(R.string.route_nmea_update_interval_value, updateIntervalProgressToValue(progress))
-        );
-    }
-
-    private float hdopProgressToValue(int progress) {
-        float value = progress / 10f;
-        return Math.max(
-                SimulationPrefsStore.MIN_NMEA_HDOP,
-                Math.min(SimulationPrefsStore.MAX_NMEA_HDOP, value)
-        );
-    }
-
-    private int updateIntervalProgressToValue(int progress) {
-        int value = (progress + 1) * 100;
-        return Math.max(
-                SimulationPrefsStore.MIN_LOCATION_UPDATE_INTERVAL_MS,
-                Math.min(SimulationPrefsStore.MAX_LOCATION_UPDATE_INTERVAL_MS, value)
-        );
-    }
-
-    private int updateIntervalToProgress(int updateIntervalMillis) {
-        int clamped = Math.max(
-                SimulationPrefsStore.MIN_LOCATION_UPDATE_INTERVAL_MS,
-                Math.min(SimulationPrefsStore.MAX_LOCATION_UPDATE_INTERVAL_MS, updateIntervalMillis)
-        );
-        return (clamped / 100) - 1;
-    }
-
-    private int signalQualityToButtonId(int signalQuality) {
-        if (signalQuality == SimulationPrefsStore.MIN_NMEA_SIGNAL_QUALITY) {
-            return R.id.rb_dialog_signal_weak;
-        }
-        if (signalQuality == SimulationPrefsStore.DEFAULT_NMEA_SIGNAL_QUALITY) {
-            return R.id.rb_dialog_signal_strong;
-        }
-        return R.id.rb_dialog_signal_medium;
-    }
-
-    private int selectedSignalQuality() {
-        if (settingsSignalQualityGroup == null) {
-            return prefsStore.getNmeaSignalQuality();
-        }
-        int checkedId = settingsSignalQualityGroup.getCheckedRadioButtonId();
-        if (checkedId == R.id.rb_dialog_signal_weak) {
-            return SimulationPrefsStore.MIN_NMEA_SIGNAL_QUALITY;
-        }
-        if (checkedId == R.id.rb_dialog_signal_medium) {
-            return 1;
-        }
-        return SimulationPrefsStore.DEFAULT_NMEA_SIGNAL_QUALITY;
-    }
-
-    private void updateAltitudeProbabilityValue(int progress) {
-        if (settingsAltitudeProbabilityValueView == null) {
-            return;
-        }
-        settingsAltitudeProbabilityValueView.setText(
-                getString(R.string.route_altitude_variation_probability_value, progress / 100f)
-        );
-    }
-
-    private void updateFloatingWindowPreview() {
-        int scaleProgress = settingsFloatingWindowScaleSeekBar == null
-                ? Math.round(prefsStore.getRouteFloatingWindowScale() * 100f)
-                : settingsFloatingWindowScaleSeekBar.getProgress();
-        int buttonSizeProgress = settingsFloatingWindowButtonSizeSeekBar == null
-                ? Math.round(prefsStore.getRouteFloatingWindowButtonSizeDp())
-                : settingsFloatingWindowButtonSizeSeekBar.getProgress();
-        int clamped = Math.max(35, Math.min(90, scaleProgress));
-        int buttonSize = Math.max(32, Math.min(72, buttonSizeProgress));
-        if (settingsFloatingWindowScaleView != null) {
-            settingsFloatingWindowScaleView.setText(getString(R.string.route_floating_window_scale_format, clamped));
-        }
-        if (settingsFloatingWindowButtonSizeView != null) {
-            settingsFloatingWindowButtonSizeView.setText(getString(R.string.route_floating_window_button_size_format, buttonSize));
-        }
-        if (settingsFloatingWindowPreview != null) {
-            ViewGroup.LayoutParams params = settingsFloatingWindowPreview.getLayoutParams();
-            if (params != null) {
-                params.width = Math.round(dp(clamped * 2.1f));
-                params.height = Math.round(dp(clamped * 1.45f));
-                settingsFloatingWindowPreview.setLayoutParams(params);
-            }
-            TextView pausePreview = settingsFloatingWindowPreview.findViewById(R.id.tv_dialog_floating_preview_pause);
-            TextView resumePreview = settingsFloatingWindowPreview.findViewById(R.id.tv_dialog_floating_preview_resume);
-            updatePreviewButtonSize(pausePreview, buttonSize);
-            updatePreviewButtonSize(resumePreview, buttonSize);
-        }
-    }
-
-    private void updatePreviewButtonSize(@Nullable TextView button, int buttonSizeDp) {
-        if (button == null) {
-            return;
-        }
-        ViewGroup.LayoutParams params = button.getLayoutParams();
-        if (params != null) {
-            params.width = Math.round(dp(buttonSizeDp));
-            params.height = Math.round(dp(Math.max(24, Math.round(buttonSizeDp * 0.56f))));
-            button.setLayoutParams(params);
-        }
-    }
-
-    private void setupSimulationSettingsNavigator(@NonNull View dialogView) {
-        ScrollView scrollView = dialogView.findViewById(R.id.scroll_dialog_settings);
-        EditText searchInput = dialogView.findViewById(R.id.et_dialog_settings_search);
-        LinearLayout letterRail = dialogView.findViewById(R.id.layout_dialog_settings_letter_rail);
-        if (scrollView == null || searchInput == null || letterRail == null) {
-            return;
-        }
-
-        List<SettingsSection> sections = new ArrayList<>();
-        sections.add(new SettingsSection(
-                dialogView.findViewById(R.id.section_settings_link),
-                getString(R.string.route_settings_letter_link),
-                "联动 比例 link ratio"
-        ));
-        sections.add(new SettingsSection(
-                dialogView.findViewById(R.id.section_settings_steps),
-                getString(R.string.route_settings_letter_steps),
-                "步数 步频 米数 steps"
-        ));
-        sections.add(new SettingsSection(
-                dialogView.findViewById(R.id.section_settings_loop),
-                getString(R.string.route_settings_letter_loop),
-                "循环 次数 loop"
-        ));
-        sections.add(new SettingsSection(
-                dialogView.findViewById(R.id.section_settings_nmea),
-                getString(R.string.route_settings_letter_nmea),
-                "NMEA GPS 卫星 信号 精度 更新 interval"
-        ));
-        sections.add(new SettingsSection(
-                dialogView.findViewById(R.id.section_settings_dynamic),
-                getString(R.string.route_settings_letter_dynamic),
-                "强度 浮动 dynamic intensity"
-        ));
-        sections.add(new SettingsSection(
-                dialogView.findViewById(R.id.section_settings_path),
-                getString(R.string.route_settings_letter_path),
-                "路径 自然 path"
-        ));
-        sections.add(new SettingsSection(
-                dialogView.findViewById(R.id.section_settings_altitude),
-                getString(R.string.route_settings_letter_altitude),
-                "altitude height"
-        ));
-        sections.add(new SettingsSection(
-                dialogView.findViewById(R.id.section_settings_mystery),
-                getString(R.string.route_settings_letter_mystery),
-                "神秘功能 彩蛋 打卡点 自动切线 步道乐跑 mystery"
-        ));
-        sections.add(new SettingsSection(
-                dialogView.findViewById(R.id.section_settings_floating),
-                getString(R.string.route_settings_letter_floating),
-                "悬浮窗 floating overlay"
-        ));
-        sections.add(new SettingsSection(
-                dialogView.findViewById(R.id.section_settings_ringtone),
-                getString(R.string.route_settings_letter_ringtone),
-                "铃声 提醒 ringtone"
-        ));
-        sections.add(new SettingsSection(
-                dialogView.findViewById(R.id.section_settings_share),
-                getString(R.string.route_settings_letter_share),
-                "共享 上传 下载 share"
-        ));
-
-        letterRail.removeAllViews();
-        for (SettingsSection section : sections) {
-            if (section.view == null) {
-                continue;
-            }
-            TextView letterView = new TextView(this);
-            letterView.setText(section.letter);
-            letterView.setTextColor(Color.parseColor("#54657E"));
-            letterView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-            letterView.setGravity(Gravity.CENTER);
-            letterView.setPadding(0, Math.round(dp(4f)), 0, Math.round(dp(4f)));
-            letterView.setOnClickListener(v -> scrollView.post(() -> scrollView.smoothScrollTo(0, section.view.getTop())));
-            letterRail.addView(letterView, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-            ));
-        }
-
-        searchInput.addTextChangedListener(new SimpleTextWatcher() {
-            @Override
-            public void afterTextChanged(Editable editable) {
-                String query = editable == null ? "" : editable.toString().trim().toLowerCase(Locale.getDefault());
-                View firstMatch = null;
-                for (SettingsSection section : sections) {
-                    if (section.view == null) {
-                        continue;
-                    }
-                    boolean matched = TextUtils.isEmpty(query)
-                            || section.keywords.toLowerCase(Locale.getDefault()).contains(query)
-                            || section.letter.toLowerCase(Locale.getDefault()).contains(query);
-                    section.view.setVisibility(matched ? View.VISIBLE : View.GONE);
-                    if (matched && firstMatch == null) {
-                        firstMatch = section.view;
-                    }
-                }
-                if (firstMatch != null) {
-                    View target = firstMatch;
-                    scrollView.post(() -> scrollView.smoothScrollTo(0, target.getTop()));
-                } else {
-                    scrollView.post(() -> scrollView.smoothScrollTo(0, 0));
-                }
-            }
-        });
-    }
-
-    private void updatePickerLetterRail(
-            @Nullable LinearLayout letterRail,
-            @Nullable ListView listView,
-            @NonNull List<? extends PickerIndexable> items
-    ) {
-        if (letterRail == null || listView == null) {
-            return;
-        }
-        letterRail.removeAllViews();
-        String lastLetter = null;
-        for (PickerIndexable item : items) {
-            if (item == null) {
-                continue;
-            }
-            String letter = resolvePickerLetter(item.getSortKey());
-            if (TextUtils.equals(lastLetter, letter)) {
-                continue;
-            }
-            lastLetter = letter;
-            TextView letterView = new TextView(this);
-            letterView.setText(letter);
-            letterView.setTextColor(Color.parseColor("#54657E"));
-            letterView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-            letterView.setGravity(Gravity.CENTER);
-            letterView.setPadding(0, Math.round(dp(4f)), 0, Math.round(dp(4f)));
-            letterView.setOnClickListener(v -> {
-                int targetIndex = findFirstIndexForLetter(items, letter);
-                if (targetIndex >= 0) {
-                    listView.setSelection(targetIndex);
-                }
-            });
-            letterRail.addView(letterView, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-            ));
-        }
-    }
-
-    private int findFirstIndexForLetter(@NonNull List<? extends PickerIndexable> items, @NonNull String targetLetter) {
-        for (int index = 0; index < items.size(); index++) {
-            PickerIndexable item = items.get(index);
-            if (item != null && TextUtils.equals(resolvePickerLetter(item.getSortKey()), targetLetter)) {
-                return index;
-            }
-        }
-        return -1;
-    }
-
-    @NonNull
-    private String resolvePickerLetter(@Nullable String sortKey) {
-        if (TextUtils.isEmpty(sortKey)) {
-            return "#";
-        }
-        char firstChar = Character.toUpperCase(sortKey.charAt(0));
-        return firstChar >= 'A' && firstChar <= 'Z' ? String.valueOf(firstChar) : "#";
-    }
-
-    private void updateSettingsContentState(@Nullable View content, boolean enabled) {
-        if (content == null) {
-            return;
-        }
-        content.setAlpha(enabled ? 1.0f : 0.45f);
-        setViewEnabledRecursively(content, enabled);
-    }
-
-    private void setViewEnabledRecursively(@Nullable View view, boolean enabled) {
-        if (view == null) {
-            return;
-        }
-        view.setEnabled(enabled);
-        if (view instanceof ViewGroup) {
-            ViewGroup group = (ViewGroup) view;
-            for (int index = 0; index < group.getChildCount(); index++) {
-                setViewEnabledRecursively(group.getChildAt(index), enabled);
-            }
-        }
+    private boolean canPresentResult(SimulationDraft draft) {
+        return draft.finishLoading() && !isFinishing() && !isDestroyed()
+                && getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED)
+                && !panelState.getCompletionVisible();
     }
 
     private void showReminderTonePickerDialog(SimulationDraft draft) {
-        draft.setScanning(true);
-        draft.setScanProgress(0f);
+        if (!draft.beginLoading(SimulationDraft.Loading.RINGTONES)) return;
         ioExecutor.execute(() -> {
-            List<RingtoneOption> options = loadRingtoneOptions(draft);
-            runOnUiThread(() -> {
-                draft.setScanning(false);
-                if (isFinishing() || isDestroyed()) {
-                    stopReminderFeedback();
-                    return;
-                }
-                showRingtoneOptionsDialog(options, draft);
-            });
+            try {
+                List<RingtoneOption> options = loadRingtoneOptions(draft);
+                runOnUiThread(() -> {
+                    if (canPresentResult(draft)) showRingtoneOptionsDialog(options, draft);
+                });
+            } catch (RuntimeException exception) {
+                runOnUiThread(() -> {
+                    if (canPresentResult(draft)) GoUtils.DisplayToast(this, getString(R.string.ringtone_load_failed));
+                });
+            }
         });
     }
 
@@ -2619,24 +2217,23 @@ public class RouteRunActivity extends BaseActivity {
         List<RingtoneOption> options = new ArrayList<>();
         options.add(new RingtoneOption(getString(R.string.route_link_ringtone_default),
                 RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)));
-        RingtoneManager manager = new RingtoneManager(this);
+        RingtoneManager manager = new RingtoneManager(getApplicationContext());
         manager.setType(RingtoneManager.TYPE_RINGTONE);
-        android.database.Cursor cursor = manager.getCursor();
-        int total = cursor == null ? 0 : cursor.getCount();
-        int processed = 0;
-        try {
-            while (cursor != null && cursor.moveToNext()) {
+        try (android.database.Cursor cursor = manager.getCursor()) {
+            if (cursor == null) return options;
+            int total = cursor.getCount();
+            while (!Thread.currentThread().isInterrupted() && cursor.moveToNext()) {
                 Uri uri = manager.getRingtoneUri(cursor.getPosition());
                 if (uri != null) {
-                    Ringtone tone = manager.getRingtone(cursor.getPosition());
-                    options.add(new RingtoneOption(tone == null ? uri.toString() : tone.getTitle(this), uri));
+                    String title = cursor.getString(RingtoneManager.TITLE_COLUMN_INDEX);
+                    options.add(new RingtoneOption(TextUtils.isEmpty(title) ? uri.toString() : title, uri));
                 }
-                processed++;
-                float progress = total == 0 ? 1f : processed / (float) total;
-                runOnUiThread(() -> draft.setScanProgress(progress));
+                int processed = cursor.getPosition() + 1;
+                if (processed % 10 == 0 || processed == total) {
+                    float progress = processed / (float) Math.max(1, total);
+                    runOnUiThread(() -> draft.setScanProgress(progress));
+                }
             }
-        } finally {
-            if (cursor != null) cursor.close();
         }
         return options;
     }
@@ -2649,8 +2246,12 @@ public class RouteRunActivity extends BaseActivity {
                     RingtoneOption option = options.get(index);
                     draft.setToneUri(option.uri);
                     draft.setToneTitle(option.title);
-                    stopReminderFeedback();
-                }, this::stopReminderFeedback);
+                    stopTonePreview();
+                }, this::stopTonePreview);
+    }
+
+    private void stopTonePreview() {
+        if (!panelState.getCompletionVisible()) stopReminderFeedback();
     }
 
     private void previewReminderTone(@Nullable Uri uri) {
@@ -2718,13 +2319,12 @@ public class RouteRunActivity extends BaseActivity {
             return;
         }
         if (!Settings.canDrawOverlays(getApplicationContext())) {
+            hideFloatingWindow();
             return;
         }
-        ensureFloatingWindowView();
-        refreshFloatingWindowSizeFromPrefs();
-        updateFloatingWindowRoute(viewModel.getSelectedRoute().getValue());
-        syncFloatingWindowMarker();
         try {
+            ensureFloatingWindowView();
+            refreshFloatingWindowSizeFromPrefs();
             if (floatingWindowRoot != null && floatingWindowRoot.getParent() == null) {
                 floatingWindowManager.addView(floatingWindowRoot, floatingWindowLayoutParams);
                 floatingUi.setVisible(true);
@@ -2733,8 +2333,10 @@ public class RouteRunActivity extends BaseActivity {
                 floatingWindowManager.updateViewLayout(floatingWindowRoot, floatingWindowLayoutParams);
             }
             floatingWindowVisible = true;
+            syncFloatingWindowMarker();
             updateFloatingWindowControlsState();
         } catch (Exception exception) {
+            hideFloatingWindow();
             XLog.e("RouteRunActivity: failed to show floating window: " + exception.getMessage());
         }
     }
@@ -2809,6 +2411,10 @@ public class RouteRunActivity extends BaseActivity {
         floatingWindowRoot = floatingUi.getRoot();
         floatingWindowMapView = mapView;
         floatingWindowBaiduMap = overlayMap;
+        // The activity stops observing while the overlay remains on screen.
+        viewModel.getSelectedRoute().observe(floatingUi, this::updateFloatingWindowRoute);
+        viewModel.isRunning().observe(floatingUi, ignored -> updateFloatingWindowControlsState());
+        viewModel.isResumable().observe(floatingUi, ignored -> updateFloatingWindowControlsState());
         updateFloatingWindowControlsState();
     }
 
@@ -2851,10 +2457,11 @@ public class RouteRunActivity extends BaseActivity {
         float clampedScale = Math.max(0.35f, Math.min(0.90f, scale));
         int displayWidth = getResources().getDisplayMetrics().widthPixels;
         int width = Math.round(displayWidth * clampedScale);
-        int height = Math.max(Math.round(width * 0.72f), Math.round(dp(180f)));
+        int height = Math.min(getResources().getDisplayMetrics().heightPixels,
+                Math.max(Math.round(width * 0.72f), Math.round(dp(180f))));
         floatingWindowLayoutParams.width = width;
         floatingWindowLayoutParams.height = height;
-        floatingWindowLayoutParams.x = Math.max(0, Math.min(floatingWindowLayoutParams.x, displayWidth - width));
+        clampFloatingWindowPosition();
         if (updateWindow && floatingWindowRoot != null && floatingWindowRoot.getParent() != null && floatingWindowManager != null) {
             try {
                 floatingWindowManager.updateViewLayout(floatingWindowRoot, floatingWindowLayoutParams);
@@ -2865,15 +2472,15 @@ public class RouteRunActivity extends BaseActivity {
     }
 
     private void updateFloatingWindowRoute(@Nullable RouteDefinition routeDefinition) {
-        if (floatingUi != null) {
-            floatingUi.setTitle(routeTitleForFloatingWindow(routeDefinition));
-        }
-        if (floatingWindowBaiduMap == null) {
-            return;
-        }
+        if (floatingUi == null || floatingWindowBaiduMap == null) return;
+        boolean masked = routeDefinition != null && routeDefinition.shouldMaskMapForSimulation();
+        floatingUi.setTitle(routeTitleForFloatingWindow(routeDefinition));
+        floatingUi.setMasked(masked);
+        floatingWindowMapView.setVisibility(masked ? View.INVISIBLE : View.VISIBLE);
         floatingWindowBaiduMap.clear();
         floatingWindowMarker = null;
-        if (routeDefinition == null || routeDefinition.getPoints().isEmpty()) {
+        if (masked || routeDefinition == null || routeDefinition.getPoints().isEmpty()) {
+            floatingWindowHasPoint = false;
             return;
         }
         List<LatLng> latLngs = new ArrayList<>();
@@ -2896,7 +2503,7 @@ public class RouteRunActivity extends BaseActivity {
     }
 
     private void syncFloatingWindowMarker() {
-        if (floatingWindowBaiduMap == null || !floatingWindowHasPoint) {
+        if (floatingWindowBaiduMap == null || !floatingWindowHasPoint || floatingUi.getMasked() || !floatingWindowVisible) {
             return;
         }
         LatLng latLng = new LatLng(floatingWindowBdLatitude, floatingWindowBdLongitude);
@@ -2921,12 +2528,20 @@ public class RouteRunActivity extends BaseActivity {
         double[] bdCoordinates = MapUtils.wgs2bd09(longitude, latitude);
         floatingWindowBdLongitude = bdCoordinates[0];
         floatingWindowBdLatitude = bdCoordinates[1];
-        floatingWindowHasPoint = true;
+        RouteDefinition selected = viewModel.getSelectedRoute().getValue();
+        floatingWindowHasPoint = selected != null && !selected.shouldMaskMapForSimulation();
         syncFloatingWindowMarker();
     }
 
     private float dp(float value) {
         return value * getResources().getDisplayMetrics().density;
+    }
+
+    private void clampFloatingWindowPosition() {
+        android.util.DisplayMetrics display = getResources().getDisplayMetrics();
+        WindowManager.LayoutParams params = floatingWindowLayoutParams;
+        params.x = Math.max(0, Math.min(params.x, display.widthPixels - params.width));
+        params.y = Math.max(0, Math.min(params.y, display.heightPixels - params.height));
     }
 
     private boolean handleFloatingWindowDrag(View view, MotionEvent event) {
@@ -2943,8 +2558,9 @@ public class RouteRunActivity extends BaseActivity {
             case MotionEvent.ACTION_MOVE:
                 int deltaX = Math.round(event.getRawX() - floatingWindowDragStartRawX);
                 int deltaY = Math.round(event.getRawY() - floatingWindowDragStartRawY);
-                floatingWindowLayoutParams.x = Math.max(0, floatingWindowDragStartX + deltaX);
-                floatingWindowLayoutParams.y = Math.max(0, floatingWindowDragStartY + deltaY);
+                floatingWindowLayoutParams.x = floatingWindowDragStartX + deltaX;
+                floatingWindowLayoutParams.y = floatingWindowDragStartY + deltaY;
+                clampFloatingWindowPosition();
                 try {
                     floatingWindowManager.updateViewLayout(floatingWindowRoot, floatingWindowLayoutParams);
                 } catch (Exception ignored) {
@@ -3049,23 +2665,6 @@ public class RouteRunActivity extends BaseActivity {
 
     private void updatePanelCollapsedState() {
         panelState.setCollapsed(panelCollapsed);
-    }
-
-    @Nullable
-    private <T extends View> T findFirstViewOfType(ViewGroup parent, Class<T> type) {
-        for (int index = 0; index < parent.getChildCount(); index++) {
-            View child = parent.getChildAt(index);
-            if (type.isInstance(child)) {
-                return type.cast(child);
-            }
-            if (child instanceof ViewGroup) {
-                T nested = findFirstViewOfType((ViewGroup) child, type);
-                if (nested != null) {
-                    return nested;
-                }
-            }
-        }
-        return null;
     }
 
     private void restoreLastRouteSelection() {
@@ -3212,7 +2811,7 @@ public class RouteRunActivity extends BaseActivity {
         }
     }
 
-    private static final class SearchableRouteItem implements PickerIndexable {
+    private static final class SearchableRouteItem {
         private final SharedRouteSummary summary;
         private final String displayText;
         private final String sortKey;
@@ -3222,15 +2821,9 @@ public class RouteRunActivity extends BaseActivity {
             this.displayText = displayText;
             this.sortKey = sortKey;
         }
-
-        @NonNull
-        @Override
-        public String getSortKey() {
-            return sortKey;
-        }
     }
 
-    private static final class SearchableNfcItem implements PickerIndexable {
+    private static final class SearchableNfcItem {
         private final SharedNfcEntry entry;
         private final String displayText;
         private final String sortKey;
@@ -3240,15 +2833,9 @@ public class RouteRunActivity extends BaseActivity {
             this.displayText = displayText;
             this.sortKey = sortKey;
         }
-
-        @NonNull
-        @Override
-        public String getSortKey() {
-            return sortKey;
-        }
     }
 
-    private static final class SearchableSimulationConfigItem implements PickerIndexable {
+    private static final class SearchableSimulationConfigItem {
         private final SharedSimulationConfigEntry entry;
         private final String displayText;
         private final String sortKey;
@@ -3257,12 +2844,6 @@ public class RouteRunActivity extends BaseActivity {
             this.entry = entry;
             this.displayText = displayText;
             this.sortKey = sortKey;
-        }
-
-        @NonNull
-        @Override
-        public String getSortKey() {
-            return sortKey;
         }
     }
 
@@ -3273,34 +2854,6 @@ public class RouteRunActivity extends BaseActivity {
         private RingtoneOption(String title, Uri uri) {
             this.title = title;
             this.uri = uri;
-        }
-    }
-
-    private static final class SettingsSection {
-        private final View view;
-        private final String letter;
-        private final String keywords;
-
-        private SettingsSection(@Nullable View view, @NonNull String letter, @NonNull String keywords) {
-            this.view = view;
-            this.letter = letter;
-            this.keywords = keywords;
-        }
-    }
-
-    private interface PickerIndexable {
-        @NonNull String getSortKey();
-    }
-
-    private abstract static class SimpleTextWatcher implements TextWatcher {
-        @Override
-        public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-            // No-op.
-        }
-
-        @Override
-        public void onTextChanged(CharSequence s, int start, int before, int count) {
-            // No-op.
         }
     }
 
@@ -3322,41 +2875,14 @@ public class RouteRunActivity extends BaseActivity {
         return items;
     }
 
-    private void fillRouteAdapter(ArrayAdapter<String> adapter, List<SearchableRouteItem> items) {
-        adapter.clear();
-        if (items.isEmpty()) {
-            adapter.add(getString(R.string.searchable_picker_empty));
-        } else {
-            for (SearchableRouteItem item : items) {
-                adapter.add(item.displayText);
-            }
-        }
-        adapter.notifyDataSetChanged();
-    }
-
-    private void filterRouteItems(
-            String query,
-            List<SearchableRouteItem> sourceItems,
-            List<SearchableRouteItem> filteredItems,
-            ArrayAdapter<String> adapter
-    ) {
-        filteredItems.clear();
-        for (SearchableRouteItem item : sourceItems) {
-            if (SearchSortUtils.matches(query, item.summary.getName())) {
-                filteredItems.add(item);
-            }
-        }
-        fillRouteAdapter(adapter, filteredItems);
-    }
-
     private List<SearchableSimulationConfigItem> buildSimulationConfigItems(List<SharedSimulationConfigEntry> entries) {
         List<SearchableSimulationConfigItem> items = new ArrayList<>();
         for (SharedSimulationConfigEntry entry : entries) {
             String displayText = String.format(
                     Locale.getDefault(),
-                    "%s [%s] 循环 %d",
+                    getString(R.string.route_preset_label),
                     entry.getName(),
-                    TextUtils.isEmpty(entry.getAuthorName()) ? "匿名" : entry.getAuthorName(),
+                    TextUtils.isEmpty(entry.getAuthorName()) ? getString(R.string.route_author_unknown) : entry.getAuthorName(),
                     entry.getLoopCount()
             );
             items.add(new SearchableSimulationConfigItem(
@@ -3369,34 +2895,6 @@ public class RouteRunActivity extends BaseActivity {
         return items;
     }
 
-    private void fillSimulationConfigAdapter(ArrayAdapter<String> adapter, List<SearchableSimulationConfigItem> items) {
-        adapter.clear();
-        if (items.isEmpty()) {
-            adapter.add(getString(R.string.searchable_picker_empty));
-        } else {
-            for (SearchableSimulationConfigItem item : items) {
-                adapter.add(item.displayText);
-            }
-        }
-        adapter.notifyDataSetChanged();
-    }
-
-    private void filterSimulationConfigItems(
-            String query,
-            List<SearchableSimulationConfigItem> sourceItems,
-            List<SearchableSimulationConfigItem> filteredItems,
-            ArrayAdapter<String> adapter
-    ) {
-        filteredItems.clear();
-        for (SearchableSimulationConfigItem item : sourceItems) {
-            if (SearchSortUtils.matches(query, item.entry.getName())
-                    || SearchSortUtils.matches(query, item.entry.getAuthorName())) {
-                filteredItems.add(item);
-            }
-        }
-        fillSimulationConfigAdapter(adapter, filteredItems);
-    }
-
     private List<SearchableNfcItem> buildNfcItems(List<SharedNfcEntry> entries) {
         List<SearchableNfcItem> items = new ArrayList<>();
         for (SharedNfcEntry entry : entries) {
@@ -3405,33 +2903,5 @@ public class RouteRunActivity extends BaseActivity {
         }
         items.sort(Comparator.comparing(item -> item.sortKey));
         return items;
-    }
-
-    private void fillNfcAdapter(ArrayAdapter<String> adapter, List<SearchableNfcItem> items) {
-        adapter.clear();
-        if (items.isEmpty()) {
-            adapter.add(getString(R.string.searchable_picker_empty));
-        } else {
-            for (SearchableNfcItem item : items) {
-                adapter.add(item.displayText);
-            }
-        }
-        adapter.notifyDataSetChanged();
-    }
-
-    private void filterNfcItems(
-            String query,
-            List<SearchableNfcItem> sourceItems,
-            List<SearchableNfcItem> filteredItems,
-            ArrayAdapter<String> adapter
-    ) {
-        filteredItems.clear();
-        for (SearchableNfcItem item : sourceItems) {
-            if (SearchSortUtils.matches(query, item.entry.getName())
-                    || SearchSortUtils.matches(query, item.entry.getPackageName())) {
-                filteredItems.add(item);
-            }
-        }
-        fillNfcAdapter(adapter, filteredItems);
     }
 }

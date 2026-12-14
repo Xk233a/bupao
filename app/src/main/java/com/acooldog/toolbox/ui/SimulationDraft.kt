@@ -10,6 +10,7 @@ import com.acooldog.toolbox.route.domain.model.RouteDefinition
 import java.util.function.BooleanSupplier
 import java.util.function.Supplier
 import kotlin.math.roundToInt
+import ui.feice.mochi.basic.MochiSheetState
 
 /** Editing, downloading a preset and auditioning a tone never mutate the running session. */
 class SimulationDraft(store: SimulationPrefsStore, panel: RunPanelState, tone: String) {
@@ -40,8 +41,24 @@ class SimulationDraft(store: SimulationPrefsStore, panel: RunPanelState, tone: S
     var mystery: MysteryFeatureConfig by mutableStateOf(MysteryPrefsBridge.load(store))
     var toneTitle by mutableStateOf(tone)
     var toneUri: Uri? by mutableStateOf(null)
-    var scanning by mutableStateOf(false)
+    enum class Loading { RINGTONES, PRESETS }
+    var loading by mutableStateOf<Loading?>(null)
+        private set
     var scanProgress by mutableFloatStateOf(0f)
+    internal var sheet: MochiSheetState? = null
+
+    // hide() changes isVisible immediately, before the dismissal animation finishes.
+    fun beginLoading(request: Loading): Boolean {
+        if (sheet?.isVisible != true || loading != null) return false
+        loading = request
+        scanProgress = 0f
+        return true
+    }
+
+    fun finishLoading(): Boolean {
+        loading = null
+        return sheet?.isVisible == true
+    }
 
     fun show(activity: Activity, routes: Supplier<List<RouteDefinition>?>, save: BooleanSupplier,
              ringtone: Runnable, upload: Runnable, download: Runnable, dismiss: Runnable) {

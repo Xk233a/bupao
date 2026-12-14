@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.acooldog.toolbox.R
+import com.acooldog.toolbox.BaseActivity
 import com.acooldog.toolbox.ui.theme.PaodouTheme
 import kotlinx.collections.immutable.persistentListOf
 import ui.feice.mochi.basic.MochiButton
@@ -40,6 +41,7 @@ object CreatePanelBinding {
         view.setContent {
             PaodouTheme {
                 CreateTopPanel(state)
+                (view.context as? BaseActivity)?.routeNotices?.Host()
             }
         }
     }

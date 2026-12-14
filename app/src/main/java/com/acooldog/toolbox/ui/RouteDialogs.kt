@@ -25,7 +25,7 @@ import ui.feice.mochi.theme.MochiTheme
 /** Each overlay gets its own anchor, so closing one cannot remove a newly opened child. */
 internal fun Activity.overlay(content: @Composable (close: () -> Unit) -> Unit) {
     if (isFinishing || isDestroyed) return
-    val anchor = ComposeView(this).apply { id = View.generateViewId() }
+    val anchor = ComposeView(this).apply { id = View.generateViewId(); tag = RouteDialogs }
     val parent = findViewById<ViewGroup>(android.R.id.content)
     val close = { parent.removeView(anchor) }
     anchor.setContent { PaodouTheme { content(close) } }
@@ -33,6 +33,10 @@ internal fun Activity.overlay(content: @Composable (close: () -> Unit) -> Unit) 
 }
 
 object RouteDialogs {
+    @JvmStatic
+    fun isShowing(activity: Activity): Boolean =
+        activity.findViewById<ViewGroup>(android.R.id.content).findViewWithTag<View>(this) != null
+
     fun interface Submit { fun accept(text: String, extra: String, checked: Boolean): Boolean }
     enum class Field { NONE, NAME, NUMBER, DECIMAL, SHARE, NFC }
 
@@ -111,4 +115,3 @@ object RouteDialogs {
         }
     }
 }
-

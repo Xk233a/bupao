@@ -3,6 +3,7 @@ package com.acooldog.toolbox.ui
 import android.content.Context
 import android.view.View
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -35,6 +36,7 @@ class FloatingRouteWindow(
     override val savedStateRegistry get() = controller.savedStateRegistry
     var title by mutableStateOf("")
     var running by mutableStateOf(false)
+    var masked by mutableStateOf(false)
     var resumable by mutableStateOf(false)
     var buttonSize by mutableIntStateOf(44)
     val root = ComposeView(context)
@@ -49,7 +51,14 @@ class FloatingRouteWindow(
             PaodouTheme {
                 FloatingCard(title, buttonSize, running, running || resumable, drag, resize,
                     toggle = { if (running) pause.run() else resume.run() }) {
-                    AndroidView(factory = { map }, modifier = Modifier.fillMaxSize())
+                    AndroidView(factory = { map }, modifier = Modifier.fillMaxSize(),
+                        onRelease = { (it.parent as? android.view.ViewGroup)?.removeView(it) })
+                    if (masked) {
+                        Box(Modifier.fillMaxSize().background(MochiTheme.colorScheme.surface)
+                            .clickable { map.performClick() }, contentAlignment = Alignment.Center) {
+                            MochiIonicon("lock-closed", contentDescription = stringResource(R.string.route_privacy_overlay_message))
+                        }
+                    }
                 }
             }
         }

@@ -8,8 +8,15 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
+import com.acooldog.toolbox.ui.RouteNotices;
 
 public class BaseActivity extends AppCompatActivity {
+    private final RouteNotices routeNotices = new RouteNotices();
+
+    public RouteNotices getRouteNotices() {
+        return routeNotices;
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);

@@ -28,30 +28,27 @@ internal fun SimulationSettingsSheet(
     val sheet = rememberMochiSheetState(detents = listOf(MochiSheetDetent.Large))
     var query by remember { mutableStateOf("") }
     val scroll = rememberScrollState()
-    LaunchedEffect(sheet) { sheet.show() }
+    DisposableEffect(d, sheet) {
+        d.sheet = sheet
+        sheet.show()
+        onDispose { d.sheet = null }
+    }
     LaunchedEffect(query) { scroll.scrollTo(0) }
     MochiSheet(state = sheet, onDismiss = close) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             MochiSheetScaffold(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 scrollState = scroll,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-                header = {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.route_link_settings_title), style = MochiTheme.textStyles.titleMedium,
-                            modifier = Modifier.weight(1f))
-                        MochiIconButton(onClick = { sheet.hide() }) {
-                            MochiIonicon("close", contentDescription = stringResource(R.string.route_link_settings_cancel))
-                        }
-                    }
-                },
+                header = { RouteSheetHeader(stringResource(R.string.route_link_settings_title), sheet) },
             ) {
                 MochiSearchBar(query = query, onQueryChange = { query = it }, onCancel = { query = "" },
                     placeholder = stringResource(R.string.route_settings_search_hint))
                 val resources = androidx.compose.ui.platform.LocalContext.current.resources
                 val matches = { ids: List<Int> -> query.isBlank() || ids.any { resources.getString(it).contains(query.trim(), true) } }
                 val groups = listOf(
-                    listOf(R.string.route_link_ratio_label, R.string.route_link_steps_per_meter_label, R.string.route_loop_label),
+                    listOf(R.string.route_mode_speed, R.string.route_mode_cadence, R.string.route_link_ratio_label,
+                        R.string.route_link_steps_per_meter_label, R.string.route_loop_label),
                     listOf(R.string.route_nmea_settings_title, R.string.route_network_simulation_label, R.string.route_nmea_signal_quality_label,
                         R.string.route_nmea_satellite_label, R.string.route_nmea_hdop_label, R.string.route_nmea_update_interval_label),
                     listOf(R.string.route_speed_float, R.string.route_dynamic_intensity_range_label, R.string.route_dynamic_intensity_frequency_label),
@@ -65,9 +62,18 @@ internal fun SimulationSettingsSheet(
                     listOf(R.string.route_settings_upload_button, R.string.route_settings_download_button, R.string.route_settings_download_title),
                 ).map(matches)
                 if (groups.none { it }) Text(stringResource(R.string.app_search_null))
-                if (groups[0]) MochiListSection(footer = stringResource(R.string.route_link_ratio_help)) {
+                if (groups[0]) MochiListSection(footer = stringResource(
+                    if (d.mode == 0) R.string.route_link_ratio_help else R.string.route_link_mode_speed_only)) {
                     FormColumn {
-                        Numeric(R.string.route_link_ratio_label, d.ratio, " : ${d.speed}") { d.ratio = it }
+                        MochiSegmentedControl(selectedIndex = d.mode, onSelect = { d.mode = it },
+                            items = persistentListOf(stringResource(R.string.route_mode_speed), stringResource(R.string.route_mode_cadence)),
+                            modifier = Modifier.fillMaxWidth())
+                        if (d.mode == 0) {
+                            Numeric(R.string.route_speed_label, d.speed, stringResource(R.string.route_speed_unit)) { d.speed = it }
+                        } else {
+                            Numeric(R.string.route_cadence_label, d.cadence, stringResource(R.string.route_cadence_unit)) { d.cadence = it }
+                        }
+                        Numeric(R.string.route_link_ratio_label, d.ratio, if (d.mode == 0) " : ${d.speed}" else "") { d.ratio = it }
                         Numeric(R.string.route_link_steps_per_meter_label, d.steps) { d.steps = it }
                         Numeric(R.string.route_loop_label, d.loops, integer = true) { d.loops = it }
                     }
@@ -100,19 +106,26 @@ internal fun SimulationSettingsSheet(
                     }
                 }
                 if (groups[6]) MysterySection(d, routes)
+                val busy = d.loading != null
                 if (groups[7]) MochiListSection(footer = stringResource(R.string.route_link_ringtone_help)) {
+                    val scanning = d.loading == SimulationDraft.Loading.RINGTONES
                     MochiListRow(title = stringResource(R.string.route_link_ringtone_button),
-                        subtitle = if (d.scanning) stringResource(R.string.route_link_loading_ringtones) else d.toneTitle,
-                        loading = d.scanning, chevron = !d.scanning, onClick = ringtone::run, enabled = !d.scanning)
-                    if (d.scanning) MochiProgressBar(d.scanProgress, Modifier.fillMaxWidth().padding(16.dp))
+                        subtitle = if (scanning) stringResource(R.string.route_link_loading_ringtones) else d.toneTitle,
+                        loading = scanning, chevron = !scanning, onClick = ringtone::run, enabled = !busy)
+                    if (scanning) MochiProgressBar(d.scanProgress, Modifier.fillMaxWidth().padding(16.dp))
                 }
                 if (groups[8]) MochiListSection {
-                    MochiListRow(title = stringResource(R.string.route_settings_upload_button), onClick = upload::run, chevron = true)
-                    MochiListRow(title = stringResource(R.string.route_settings_download_button), onClick = download::run, chevron = true)
+                    val downloading = d.loading == SimulationDraft.Loading.PRESETS
+                    MochiListRow(title = stringResource(R.string.route_settings_upload_button), onClick = upload::run, chevron = true, enabled = !busy)
+                    MochiListRow(title = stringResource(R.string.route_settings_download_button), onClick = download::run,
+                        subtitle = if (downloading) stringResource(R.string.route_settings_download_loading) else null,
+                        loading = downloading, chevron = !downloading, enabled = !busy)
                 }
             }
-            MochiButton(onClick = { if (save.asBoolean) sheet.hide() }, style = MochiButtonStyle.Filled,
-                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) { Text(stringResource(R.string.route_link_settings_confirm)) }
+            MochiButton(onClick = { if (sheet.isVisible && save.asBoolean) sheet.hide() }, style = MochiButtonStyle.Filled,
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) {
+                Text(stringResource(R.string.route_link_settings_confirm))
+            }
         }
     }
 }

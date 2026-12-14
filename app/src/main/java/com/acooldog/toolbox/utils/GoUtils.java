@@ -23,6 +23,8 @@ import android.view.Gravity;
 import android.widget.Toast;
 
 import com.acooldog.toolbox.ui.RouteDialogs;
+import com.acooldog.toolbox.BaseActivity;
+import androidx.lifecycle.Lifecycle;
 import com.acooldog.toolbox.R;
 
 import java.text.SimpleDateFormat;
@@ -270,6 +272,16 @@ public class GoUtils {
     }
 
     public static  void DisplayToast(Context context, String str) {
+        if (context instanceof BaseActivity) {
+            BaseActivity activity = (BaseActivity) context;
+            if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+                activity.runOnUiThread(() -> DisplayToast(activity, str));
+                return;
+            }
+            if (activity.isDestroyed() || activity.isFinishing()) return;
+            if (activity.getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED)
+                    && str != null && activity.getRouteNotices().show(str)) return;
+        }
         Toast toast = Toast.makeText(context, str, Toast.LENGTH_LONG);
         toast.setGravity(Gravity.TOP, 0, 100);
         toast.show();

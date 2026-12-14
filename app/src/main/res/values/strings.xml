@@ -369,7 +369,7 @@
     <string name="route_settings_download_empty">当前没有共享的模拟设置。</string>
     <string name="route_settings_download_title">选择共享设置</string>
     <string name="route_settings_download_failed">加载共享设置失败：</string>
-    <string name="route_settings_apply_success">共享模拟设置已导入。</string>
+    <string name="route_settings_apply_success">已载入共享参数，保存设置后生效。</string>
     <string name="route_settings_search_hint">搜索设置项</string>
     <string name="route_settings_letter_link">L</string>
     <string name="route_settings_letter_steps">B</string>
