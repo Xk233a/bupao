@@ -200,7 +200,6 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }
                                         SettingsScreen(
-                                            toastState = state,
                                             checkingUpdate = checkingUpdate,
                                             onCheckUpdate = { checkReleaseUpdate(manual = true) },
                                             onOpenAbout = { nav.push(ROUTE_ABOUT) },

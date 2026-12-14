@@ -70,7 +70,7 @@ public final class GiteeReleaseChecker {
     static GiteeReleaseInfo parseGitHubRelease(String content) throws Exception {
         JSONObject root = new JSONObject(content);
         String tagName = root.optString("tag_name", "").trim();
-        if (tagName.isEmpty()) {
+        if (root.optBoolean("prerelease") || !Version.stable(tagName)) {
             return null;
         }
         String releaseName = root.optString("name", tagName);
@@ -103,7 +103,7 @@ public final class GiteeReleaseChecker {
         JSONObject root = new JSONObject(content);
         String version = root.optString("version", "").trim();
         String downloadUrl = root.optString("download_url", "").trim();
-        if (version.isEmpty() || !isTrustedDownloadUrl(downloadUrl)) {
+        if (!Version.stable(version) || !isTrustedDownloadUrl(downloadUrl)) {
             return null;
         }
         return new GiteeReleaseInfo(
@@ -119,36 +119,54 @@ public final class GiteeReleaseChecker {
     }
 
     public boolean isNewerThan(String latestVersion, String currentVersion) {
-        int[] latest = parseVersion(latestVersion);
-        int[] current = parseVersion(currentVersion);
-        for (int i = 0; i < 3; i++) {
-            if (latest[i] > current[i]) {
-                return true;
-            }
-            if (latest[i] < current[i]) {
-                return false;
-            }
-        }
-        // GitHub latest 和备用清单只发布正式版。同号正式版可升级覆盖测试版。
-        return currentVersion != null && currentVersion.contains("-")
-                && latestVersion != null && !latestVersion.contains("-");
+        Version latest = Version.parse(latestVersion);
+        Version current = Version.parse(currentVersion);
+        return latest != null && current != null && latest.compareTo(current) > 0;
     }
 
-    private int[] parseVersion(String version) {
-        String normalized = version == null ? "" : version.trim().toLowerCase().replace("v", "");
-        int suffix = normalized.indexOf('-');
-        if (suffix >= 0) {
-            normalized = normalized.substring(0, suffix);
+    private static final class Version implements Comparable<Version> {
+        private static final java.util.regex.Pattern FORMAT = java.util.regex.Pattern.compile(
+                "[vV]?([0-9]+[.][0-9]+[.][0-9]+)(?:-([0-9A-Za-z-]+(?:[.][0-9A-Za-z-]+)*))?"
+                        + "(?:[+][0-9A-Za-z-]+(?:[.][0-9A-Za-z-]+)*)?");
+        final String[] core;
+        final String[] pre;
+
+        Version(java.util.regex.Matcher match) {
+            core = match.group(1).split("[.]");
+            pre = match.group(2) == null ? new String[0] : match.group(2).split("[.]");
         }
-        String[] parts = normalized.split("\\.");
-        int[] result = new int[]{0, 0, 0};
-        for (int i = 0; i < result.length && i < parts.length; i++) {
-            try {
-                result[i] = Integer.parseInt(parts[i].replaceAll("[^0-9]", ""));
-            } catch (Exception ignored) {
-                result[i] = 0;
+
+        static Version parse(String value) {
+            if (value == null || value.length() > 256) return null;
+            java.util.regex.Matcher match = FORMAT.matcher(value.trim());
+            if (!match.matches()) return null;
+            Version parsed = new Version(match);
+            for (String part : parsed.core) if (part.matches("0[0-9]+")) return null;
+            for (String part : parsed.pre) if (part.matches("0[0-9]+")) return null;
+            return parsed;
+        }
+
+        static boolean stable(String value) {
+            Version parsed = parse(value);
+            return parsed != null && parsed.pre.length == 0;
+        }
+
+        private static int compareParts(String[] a, String[] b) {
+            for (int i = 0; i < Math.min(a.length, b.length); i++) {
+                boolean an = a[i].matches("[0-9]+"), bn = b[i].matches("[0-9]+");
+                if (an != bn) return an ? -1 : 1;
+                if (an && a[i].length() != b[i].length()) return a[i].length() - b[i].length();
+                int order = a[i].compareTo(b[i]);
+                if (order != 0) return order;
             }
+            return a.length - b.length;
         }
-        return result;
+
+        @Override public int compareTo(Version other) {
+            int order = compareParts(core, other.core);
+            if (order != 0) return order;
+            if (pre.length == 0 || other.pre.length == 0) return other.pre.length - pre.length;
+            return compareParts(pre, other.pre);
+        }
     }
 }

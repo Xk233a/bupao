@@ -39,6 +39,8 @@ class RunPanelState {
     var pickerRoutes: List<PickerRoute> by mutableStateOf(emptyList())
     var completionVisible: Boolean by mutableStateOf(false)
 
+    var sessionActive: Boolean by mutableStateOf(false)
+    var onEnd: Runnable? = null
     var onToggle: Runnable? = null
     var onLoad: Runnable? = null
     var onSettings: Runnable? = null

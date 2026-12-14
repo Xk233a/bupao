@@ -14,13 +14,9 @@
     <string name="route_tool_snap">贴附路网</string>
     <string name="route_snap_fallback">未找到步行路线，已按直线连接</string>
     <string name="route_library_search_hint">搜索路线名称</string>
-    <string name="home_intro_detail">绘制、管理与运行，让每一步更清楚。</string>
-    <string name="home_create_action">绘制新路线</string>
-    <string name="home_create_detail">在地图上选点，保存你的路线。</string>
-    <string name="home_run_detail">选择已保存的路线，设置参数后开始。</string>
-    <string name="home_library_detail">查找、编辑、导入与导出路线。</string>
+
     <string name="home_location_needed">还需要定位权限</string>
     <string name="home_location_detail">允许精确定位后，即可继续配置路线模拟。</string>
-    <string name="home_permission_action">授权</string>
+
     <string name="route_skipped">已跳过无法读取的路线，原文件仍保留。</string>
 </resources>

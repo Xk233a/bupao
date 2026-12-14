@@ -246,6 +246,12 @@ fun RunPanel(state: RunPanelState) {
             ) {
                 Text(stringResource(state.toggleLabelRes))
             }
+            if (state.sessionActive) {
+                Spacer(Modifier.width(8.dp))
+                MochiButton(onClick = { state.onEnd?.run() }, style = MochiButtonStyle.Tonal) {
+                    Text(stringResource(R.string.route_end_session))
+                }
+            }
         }
 
         if (!state.collapsed) {

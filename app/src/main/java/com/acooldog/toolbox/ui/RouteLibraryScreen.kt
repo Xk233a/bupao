@@ -9,7 +9,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.acooldog.toolbox.R
 import com.acooldog.toolbox.route.domain.model.RouteDefinition
@@ -53,7 +52,7 @@ fun RouteLibraryScreen(
     onConfirmDelete: (RouteDefinition) -> Unit,
     onCancelDelete: () -> Unit,
 ) {
-    val context = LocalContext.current
+    val messageResources = androidx.compose.ui.platform.LocalResources.current
     val routes by viewModel.routes.observeAsState(emptyList())
     val loading by viewModel.isLoading.observeAsState(false)
     val error by viewModel.error.observeAsState(0)
@@ -64,7 +63,7 @@ fun RouteLibraryScreen(
 
     LaunchedEffect(message) {
         if (message != 0) {
-            toastState.show(context.getString(message))
+            toastState.show(messageResources.getString(message))
             viewModel.consumeMessage()
         }
     }
@@ -78,7 +77,11 @@ fun RouteLibraryScreen(
 
     val trimmedQuery = query.trim()
     val filtered = routes.filter { SearchSortUtils.matches(trimmedQuery, it.name) }
-    val failed = error != 0
+    val failed = error != 0 && error != R.string.route_skipped
+    val skippedMessage = stringResource(R.string.route_skipped)
+    LaunchedEffect(error) {
+        if (error == R.string.route_skipped) toastState.show(skippedMessage)
+    }
     val colors = MochiTheme.colorScheme
     val listFooter = stringResource(
         if (trimmedQuery.isEmpty()) R.string.route_count_all else R.string.route_count_filtered,

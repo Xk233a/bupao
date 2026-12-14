@@ -29,8 +29,10 @@ internal fun MysterySection(draft: SimulationDraft, provider: Supplier<List<Rout
     val routes = provider.get().orEmpty()
     var editor by remember { mutableStateOf<CheckpointRouteMapping?>(null) }
     var editing by remember { mutableStateOf(false) }
+    val noRoutes = stringResource(R.string.route_mystery_no_routes_available)
+    val duplicate = stringResource(R.string.route_mystery_checkpoint_duplicate)
     fun edit(mapping: CheckpointRouteMapping?) {
-        if (routes.isEmpty()) GoUtils.DisplayToast(context, context.getString(R.string.route_mystery_no_routes_available))
+        if (routes.isEmpty()) GoUtils.DisplayToast(context, noRoutes)
         else {
             editor = mapping
             editing = true
@@ -84,7 +86,7 @@ internal fun MysterySection(draft: SimulationDraft, provider: Supplier<List<Rout
                     enabled = name.isNotBlank() && selected != null, onClick = {
                         val key = name.trim()
                         if (mappings.any { it !== editor && it.checkpointName == key }) {
-                            GoUtils.DisplayToast(context, context.getString(R.string.route_mystery_checkpoint_duplicate))
+                            GoUtils.DisplayToast(context, duplicate)
                         }
                         update(mappings.filterNot { it === editor || it.checkpointName == key } + CheckpointRouteMapping(key, selected!!.id))
                     }),

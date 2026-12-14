@@ -43,6 +43,16 @@ public class BackupServiceTest {
         assertEquals(java.util.Collections.singletonMap("a.route.json", "old"), routeStore.routes);
     }
 
+    @Test public void secondStoreFailureRestoresBothStoresAndRemovesNewFiles() throws Exception {
+        simulationStore.values.put("route_mode", "old");
+        defaultStore.values.put("setting_walk", "1.1");
+        defaultStore.failOnce = true;
+        assertThrows(IOException.class, () -> service.apply(service.parse(envelope(ROUTE_A, ROUTE_B))));
+        assertEquals("old", simulationStore.values.get("route_mode"));
+        assertEquals("1.1", defaultStore.values.get("setting_walk"));
+        assertTrue(routeStore.routes.isEmpty());
+    }
+
     @Test public void encodedBytesRespectLimit() throws Exception {
         routeStore.routes.put("a.route.json", "中文");
         int size = service.export().getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
@@ -257,6 +267,7 @@ public class BackupServiceTest {
         private final List<String> callLog;
         Map<String, Object> appliedValues;
         boolean applied;
+        boolean failOnce;
 
         RecordingSettingsStore(String name, List<String> callLog) {
             this.name = name;
@@ -280,12 +291,16 @@ public class BackupServiceTest {
             }
         }
 
-        @Override public void applySnapshot(Map<String, Object> snapshotValues) {
+        @Override public void applySnapshot(Map<String, Object> snapshotValues) throws IOException {
             callLog.add("apply:" + name);
             appliedValues = new LinkedHashMap<>(snapshotValues);
             values.clear();
             values.putAll(snapshotValues);
             applied = true;
+            if (failOnce) {
+                failOnce = false;
+                throw new IOException("commit failed");
+            }
         }
     }
 }

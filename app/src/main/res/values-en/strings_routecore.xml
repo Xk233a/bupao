@@ -14,13 +14,9 @@
     <string name="route_tool_snap">Snap to roads</string>
     <string name="route_snap_fallback">No walking route found; connected with a straight line</string>
     <string name="route_library_search_hint">Search route names</string>
-    <string name="home_intro_detail">Draw, organize and run your routes.</string>
-    <string name="home_create_action">Draw a route</string>
-    <string name="home_create_detail">Choose points on the map and save your route.</string>
-    <string name="home_run_detail">Choose a saved route and configure a run.</string>
-    <string name="home_library_detail">Find, edit, import and export routes.</string>
+
     <string name="home_location_needed">Location permission needed</string>
     <string name="home_location_detail">Allow precise location to continue setup.</string>
-    <string name="home_permission_action">Allow</string>
+
     <string name="route_skipped">Skipped unreadable routes. Original files were kept.</string>
 </resources>

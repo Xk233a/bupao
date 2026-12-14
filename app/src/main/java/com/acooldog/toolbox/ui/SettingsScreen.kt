@@ -3,7 +3,6 @@ package com.acooldog.toolbox.ui
 import android.content.SharedPreferences
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -14,18 +13,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.preference.PreferenceManager
 import com.acooldog.toolbox.R
 import com.acooldog.toolbox.backup.data.BackupSettingsStores
-import com.acooldog.toolbox.backup.data.BackupSettingsStores.KEY_BIKE
-import com.acooldog.toolbox.backup.data.BackupSettingsStores.KEY_LAT_MAX_OFFSET
-import com.acooldog.toolbox.backup.data.BackupSettingsStores.KEY_LOG_OFF
-import com.acooldog.toolbox.backup.data.BackupSettingsStores.KEY_LON_MAX_OFFSET
-import com.acooldog.toolbox.backup.data.BackupSettingsStores.KEY_POS_HISTORY
-import com.acooldog.toolbox.backup.data.BackupSettingsStores.KEY_RANDOM_OFFSET
-import com.acooldog.toolbox.backup.data.BackupSettingsStores.KEY_RUN
-import com.acooldog.toolbox.backup.data.BackupSettingsStores.KEY_WALK
 import com.acooldog.toolbox.backup.domain.BackupService
 import com.acooldog.toolbox.ui.theme.PREF_APPEARANCE_MODE
 import com.acooldog.toolbox.ui.theme.PREF_APPEARANCE_MONET
@@ -34,9 +24,7 @@ import kotlinx.collections.immutable.persistentListOf
 import ui.feice.mochi.basic.MochiDialog
 import ui.feice.mochi.basic.MochiDialogAction
 import ui.feice.mochi.basic.MochiDialogActionRole
-import ui.feice.mochi.basic.MochiDialogTextField
 import ui.feice.mochi.basic.MochiSwitch
-import ui.feice.mochi.basic.MochiToastState
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.icons.MochiIonicon
 import ui.feice.mochi.list.MochiListLeadingStyle
@@ -46,7 +34,6 @@ import ui.feice.mochi.list.MochiListSection
 import ui.feice.mochi.navigation.MochiLargeTitleScaffold
 import ui.feice.mochi.theme.MochiTheme
 
-private data class EditingField(val key: String, val titleResId: Int, val defaultResId: Int)
 
 private const val APPEARANCE_SYSTEM = "system"
 private const val APPEARANCE_LIGHT = "light"
@@ -54,7 +41,6 @@ private const val APPEARANCE_DARK = "dark"
 
 @Composable
 fun SettingsScreen(
-    toastState: MochiToastState,
     checkingUpdate: Boolean,
     onCheckUpdate: () -> Unit,
     onOpenAbout: () -> Unit,
@@ -81,25 +67,6 @@ fun SettingsScreen(
     }
     val values = remember(prefs, revision, externalRevision) { prefs.all }
     val canEdit = !backupBusy && pendingImport == null
-    var editing by remember(externalRevision) { mutableStateOf<EditingField?>(null) }
-    var editText by remember { mutableStateOf("") }
-
-    fun stringValue(key: String, defaultResId: Int): String {
-        return values[key] as? String ?: context.getString(defaultResId)
-    }
-
-    fun toggle(key: String) {
-        if (!canEdit) return
-        val current = prefs.all[key] as? Boolean ?: false
-        prefs.edit().putBoolean(key, !current).apply()
-    }
-
-    fun startEditing(key: String, titleResId: Int, defaultResId: Int) {
-        if (!canEdit) return
-        editText = prefs.all[key] as? String ?: context.getString(defaultResId)
-        editing = EditingField(key, titleResId, defaultResId)
-    }
-
     MochiLargeTitleScaffold(
         title = stringResource(R.string.app_settings),
     ) {
@@ -136,96 +103,6 @@ fun SettingsScreen(
                     )
                 },
                 onClick = { prefs.edit().putBoolean(PREF_APPEARANCE_MONET, !monet).apply() },
-            )
-        }
-
-        MochiListSection(header = stringResource(R.string.setting_section_pace)) {
-            MochiListRow(
-                title = stringResource(R.string.setting_walk),
-                leading = { MochiIonicon("walk") },
-                leadingStyle = MochiListLeadingStyle.Symbol,
-                value = stringValue(KEY_WALK, R.string.setting_walk_default),
-                chevron = true,
-                onClick = { startEditing(KEY_WALK, R.string.setting_walk, R.string.setting_walk_default) },
-            )
-            MochiListRow(
-                title = stringResource(R.string.setting_run),
-                leading = { MochiIonicon("footsteps") },
-                leadingStyle = MochiListLeadingStyle.Symbol,
-                value = stringValue(KEY_RUN, R.string.setting_run_default),
-                chevron = true,
-                onClick = { startEditing(KEY_RUN, R.string.setting_run, R.string.setting_run_default) },
-            )
-            MochiListRow(
-                title = stringResource(R.string.setting_bike),
-                leading = { MochiIonicon("bicycle") },
-                leadingStyle = MochiListLeadingStyle.Symbol,
-                value = stringValue(KEY_BIKE, R.string.setting_bike_default),
-                chevron = true,
-                onClick = { startEditing(KEY_BIKE, R.string.setting_bike, R.string.setting_bike_default) },
-            )
-        }
-
-        MochiListSection(header = stringResource(R.string.setting_section_location)) {
-            val randomOffset = values[KEY_RANDOM_OFFSET] as? Boolean ?: false
-            MochiListRow(
-                title = stringResource(R.string.setting_random_offset),
-                subtitle = stringResource(R.string.setting_random_offset_summary),
-                trailing = {
-                    MochiSwitch(
-                        checked = randomOffset,
-                        enabled = canEdit,
-                        onCheckedChange = { toggle(KEY_RANDOM_OFFSET) },
-                    )
-                },
-                onClick = { toggle(KEY_RANDOM_OFFSET) },
-            )
-            MochiListRow(
-                title = stringResource(R.string.setting_lat_max_offset),
-                value = stringValue(KEY_LAT_MAX_OFFSET, R.string.setting_random_offset_default),
-                chevron = true,
-                onClick = {
-                    startEditing(
-                        KEY_LAT_MAX_OFFSET,
-                        R.string.setting_lat_max_offset,
-                        R.string.setting_random_offset_default,
-                    )
-                },
-            )
-            MochiListRow(
-                title = stringResource(R.string.setting_lon_max_offset),
-                value = stringValue(KEY_LON_MAX_OFFSET, R.string.setting_random_offset_default),
-                chevron = true,
-                onClick = {
-                    startEditing(
-                        KEY_LON_MAX_OFFSET,
-                        R.string.setting_lon_max_offset,
-                        R.string.setting_random_offset_default,
-                    )
-                },
-            )
-        }
-
-        MochiListSection(header = stringResource(R.string.setting_section_log)) {
-            val logOff = values[KEY_LOG_OFF] as? Boolean ?: false
-            MochiListRow(
-                title = stringResource(R.string.setting_log_off),
-                trailing = {
-                    MochiSwitch(
-                        checked = logOff,
-                        enabled = canEdit,
-                        onCheckedChange = { toggle(KEY_LOG_OFF) },
-                    )
-                },
-                onClick = { toggle(KEY_LOG_OFF) },
-            )
-            MochiListRow(
-                title = stringResource(R.string.setting_pos_history),
-                value = stringValue(KEY_POS_HISTORY, R.string.history_expiration),
-                chevron = true,
-                onClick = {
-                    startEditing(KEY_POS_HISTORY, R.string.setting_pos_history, R.string.history_expiration)
-                },
             )
         }
 
@@ -270,42 +147,6 @@ fun SettingsScreen(
                 leadingStyle = MochiListLeadingStyle.Symbol,
                 chevron = true,
                 onClick = onOpenAbout,
-            )
-        }
-    }
-
-    val field = editing
-    if (field != null && canEdit) {
-        MochiDialog(
-            visible = true,
-            onDismissRequest = { editing = null },
-            title = stringResource(field.titleResId),
-            actions = persistentListOf(
-                MochiDialogAction(
-                    label = stringResource(R.string.route_share_cancel),
-                    role = MochiDialogActionRole.Cancel,
-                    onClick = { editing = null },
-                ),
-                MochiDialogAction(
-                    label = stringResource(R.string.setting_value_confirm),
-                    enabled = editText.isNotBlank(),
-                    role = MochiDialogActionRole.Primary,
-                    onClick = {
-                        val trimmed = editText.trim()
-                        if (trimmed.isEmpty()) {
-                            toastState.show(context.getString(R.string.app_error_input_null))
-                        } else {
-                            prefs.edit().putString(field.key, trimmed).apply()
-                            editing = null
-                        }
-                    },
-                ),
-            ),
-        ) {
-            MochiDialogTextField(
-                value = editText,
-                onValueChange = { editText = it },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             )
         }
     }

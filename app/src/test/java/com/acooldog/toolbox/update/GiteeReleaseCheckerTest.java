@@ -8,6 +8,16 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class GiteeReleaseCheckerTest {
+    @Test public void handlesPrereleasesAndRejectsMalformedTags() throws Exception {
+        GiteeReleaseChecker checker = new GiteeReleaseChecker(null);
+        assertTrue(checker.isNewerThan("v3.2.0-beta.10", "v3.2.0-beta.2"));
+        assertTrue(checker.isNewerThan("v3.2.0-rc", "v3.2.0-beta.10"));
+        assertFalse(checker.isNewerThan("3.2.0+build.5", "3.2.0+build.1"));
+        assertFalse(checker.isNewerThan("v9.2.0-beta.01", "3.1.0"));
+        assertFalse(checker.isNewerThan("version9.x", "3.1.0"));
+        assertNull(GiteeReleaseChecker.parseGitHubRelease("{\"tag_name\":\"v3.2.0-beta.1\"}"));
+    }
+
     @Test
     public void comparesPublishedSemanticVersions() {
         GiteeReleaseChecker checker = new GiteeReleaseChecker(null);
