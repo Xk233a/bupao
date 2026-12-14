@@ -24,7 +24,7 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.ActionBar;
-import androidx.appcompat.app.AlertDialog;
+import com.acooldog.toolbox.ui.RouteDialogs;
 import androidx.compose.ui.platform.ComposeView;
 import androidx.lifecycle.ViewModelProvider;
 
@@ -699,16 +699,9 @@ public class RouteCreateActivity extends BaseActivity {
     }
 
     private void showRecordingStopDialog() {
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.route_record_stop_dialog_title)
-                .setMessage(R.string.route_record_stop_dialog_message)
-                .setPositiveButton(R.string.route_record_stop_save_option, (dialog, which) -> showSaveDialog())
-                .setNeutralButton(
-                        R.string.route_record_stop_share_option,
-                        (dialog, which) -> showShareDetailDialog(getCurrentRouteName(), new ArrayList<>(viewModel.getCurrentPoints()))
-                )
-                .setNegativeButton(R.string.route_share_cancel, null)
-                .show();
+        RouteDialogs.decision(this, R.string.route_record_stop_dialog_title, R.string.route_record_stop_dialog_message,
+                R.string.route_record_stop_save_option, this::showSaveDialog, R.string.route_record_stop_share_option,
+                () -> showShareDetailDialog(getCurrentRouteName(), new ArrayList<>(viewModel.getCurrentPoints())));
     }
 
     private boolean appendRecordedLocation(@Nullable BDLocation bdLocation) {
@@ -734,21 +727,9 @@ public class RouteCreateActivity extends BaseActivity {
             GoUtils.DisplayToast(this, getString(R.string.route_record_setting_stop_first));
             return;
         }
-        EditText input = new EditText(this);
-        input.setInputType(InputType.TYPE_CLASS_NUMBER);
-        input.setText(String.valueOf(recordIntervalSeconds));
-        input.setHint(String.valueOf(DEFAULT_RECORD_INTERVAL_SECONDS));
-
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.route_record_setting_title)
-                .setMessage(R.string.route_record_setting_message)
-                .setView(input)
-                .setPositiveButton(R.string.route_record_setting_confirm, (dialog, which) -> {
-                    String rawValue = input.getText() == null ? "" : input.getText().toString().trim();
-                    if (TextUtils.isEmpty(rawValue)) {
-                        GoUtils.DisplayToast(this, getString(R.string.route_record_setting_invalid));
-                        return;
-                    }
+        RouteDialogs.input(this, R.string.route_record_setting_title, getString(R.string.route_record_setting_message),
+                R.string.route_record_setting_confirm, RouteDialogs.Field.NUMBER,
+                String.valueOf(recordIntervalSeconds), null, 0, (rawValue, extra, checked) -> {
                     try {
                         int value = Integer.parseInt(rawValue);
                         if (value < MIN_RECORD_INTERVAL_SECONDS) {
@@ -761,12 +742,12 @@ public class RouteCreateActivity extends BaseActivity {
                                 .apply();
                         updateCreateModeUi();
                         GoUtils.DisplayToast(this, getString(R.string.route_record_setting_saved, recordIntervalSeconds));
+                        return true;
                     } catch (Exception exception) {
                         GoUtils.DisplayToast(this, getString(R.string.route_record_setting_invalid));
+                        return false;
                     }
-                })
-                .setNegativeButton(R.string.route_share_cancel, null)
-                .show();
+                });
     }
 
     private void switchToolMode(int newMode) {
@@ -790,20 +771,9 @@ public class RouteCreateActivity extends BaseActivity {
             GoUtils.DisplayToast(this, getString(R.string.route_auto_add_need_points));
             return;
         }
-        EditText input = new EditText(this);
-        input.setInputType(InputType.TYPE_CLASS_NUMBER);
-        input.setText("10");
-        input.setHint(getString(R.string.route_auto_add_hint));
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.route_auto_add_title)
-                .setMessage(R.string.route_auto_add_message)
-                .setView(input)
-                .setPositiveButton(R.string.route_auto_add_confirm, (dialog, which) -> {
-                    String rawValue = input.getText() == null ? "" : input.getText().toString().trim();
-                    if (TextUtils.isEmpty(rawValue)) {
-                        GoUtils.DisplayToast(this, getString(R.string.route_auto_add_invalid));
-                        return;
-                    }
+        RouteDialogs.input(this, R.string.route_auto_add_title, getString(R.string.route_auto_add_message),
+                R.string.route_auto_add_confirm, RouteDialogs.Field.NUMBER,
+                "10", null, R.string.route_auto_add_hint, (rawValue, extra, checked) -> {
                     try {
                         int count = Integer.parseInt(rawValue);
                         if (count <= 0) {
@@ -813,12 +783,12 @@ public class RouteCreateActivity extends BaseActivity {
                         closeRoutePromptVisible = false;
                         viewModel.setPoints(RouteEditUtils.insertEvenlySpacedPoints(viewModel.getCurrentPoints(), count));
                         GoUtils.DisplayToast(this, getString(R.string.route_auto_add_success, count));
+                        return true;
                     } catch (Exception exception) {
                         GoUtils.DisplayToast(this, getString(R.string.route_auto_add_invalid));
+                        return false;
                     }
-                })
-                .setNegativeButton(R.string.route_share_cancel, null)
-                .show();
+                });
     }
 
     private void showAutoReducePointsDialog() {
@@ -836,25 +806,14 @@ public class RouteCreateActivity extends BaseActivity {
             GoUtils.DisplayToast(this, getString(R.string.route_auto_reduce_nothing));
             return;
         }
-        EditText input = new EditText(this);
-        input.setInputType(InputType.TYPE_CLASS_NUMBER);
-        input.setText(String.valueOf(Math.min(10, maxRemoveCount)));
-        input.setHint(getString(R.string.route_auto_reduce_hint));
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.route_auto_reduce_title)
-                .setMessage(getString(
+        RouteDialogs.input(this, R.string.route_auto_reduce_title, getString(
                         R.string.route_auto_reduce_message,
                         currentPoints.size(),
                         keyPointCount,
                         maxRemoveCount
-                ))
-                .setView(input)
-                .setPositiveButton(R.string.route_auto_reduce_confirm, (dialog, which) -> {
-                    String rawValue = input.getText() == null ? "" : input.getText().toString().trim();
-                    if (TextUtils.isEmpty(rawValue)) {
-                        GoUtils.DisplayToast(this, getString(R.string.route_auto_reduce_invalid, maxRemoveCount));
-                        return;
-                    }
+                ),
+                R.string.route_auto_reduce_confirm, RouteDialogs.Field.NUMBER,
+                String.valueOf(Math.min(10, maxRemoveCount)), null, R.string.route_auto_reduce_hint, (rawValue, extra, checked) -> {
                     try {
                         int count = Integer.parseInt(rawValue);
                         if (count <= 0 || count > maxRemoveCount) {
@@ -864,12 +823,12 @@ public class RouteCreateActivity extends BaseActivity {
                         closeRoutePromptVisible = false;
                         viewModel.setPoints(RouteEditUtils.removeEvenlySpacedNonKeyPoints(currentPoints, count));
                         GoUtils.DisplayToast(this, getString(R.string.route_auto_reduce_success, count));
+                        return true;
                     } catch (Exception exception) {
                         GoUtils.DisplayToast(this, getString(R.string.route_auto_reduce_invalid, maxRemoveCount));
+                        return false;
                     }
-                })
-                .setNegativeButton(R.string.route_share_cancel, null)
-                .show();
+                });
     }
 
     private void showSmoothCornersDialog() {
@@ -880,20 +839,9 @@ public class RouteCreateActivity extends BaseActivity {
             GoUtils.DisplayToast(this, getString(R.string.route_smooth_corner_need_points));
             return;
         }
-        EditText input = new EditText(this);
-        input.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        input.setText("3.0");
-        input.setHint(getString(R.string.route_smooth_corner_hint));
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.route_smooth_corner_title)
-                .setMessage(R.string.route_smooth_corner_message)
-                .setView(input)
-                .setPositiveButton(R.string.route_smooth_corner_confirm, (dialog, which) -> {
-                    String rawValue = input.getText() == null ? "" : input.getText().toString().trim();
-                    if (TextUtils.isEmpty(rawValue)) {
-                        GoUtils.DisplayToast(this, getString(R.string.route_smooth_corner_invalid));
-                        return;
-                    }
+        RouteDialogs.input(this, R.string.route_smooth_corner_title, getString(R.string.route_smooth_corner_message),
+                R.string.route_smooth_corner_confirm, RouteDialogs.Field.DECIMAL,
+                "3.0", null, R.string.route_smooth_corner_hint, (rawValue, extra, checked) -> {
                     try {
                         double radiusMeters = Double.parseDouble(rawValue);
                         if (radiusMeters <= 0d) {
@@ -907,18 +855,18 @@ public class RouteCreateActivity extends BaseActivity {
                         );
                         if (smoothedPoints.size() == viewModel.getCurrentPoints().size()) {
                             GoUtils.DisplayToast(this, getString(R.string.route_smooth_corner_no_match));
-                            return;
+                            return false;
                         }
                         selectedPointIndex = -1;
                         closeRoutePromptVisible = false;
                         viewModel.setPoints(smoothedPoints);
                         GoUtils.DisplayToast(this, getString(R.string.route_smooth_corner_success));
+                        return true;
                     } catch (Exception exception) {
                         GoUtils.DisplayToast(this, getString(R.string.route_smooth_corner_invalid));
+                        return false;
                     }
-                })
-                .setNegativeButton(R.string.route_share_cancel, null)
-                .show();
+                });
     }
 
     private void clearSelectedPoint() {
@@ -1079,41 +1027,35 @@ public class RouteCreateActivity extends BaseActivity {
             return;
         }
 
-        EditText input = new EditText(this);
-        input.setInputType(InputType.TYPE_CLASS_TEXT);
-        input.setText(getCurrentRouteName());
-
-        new AlertDialog.Builder(this)
-                .setTitle(TextUtils.isEmpty(editingRouteId) ? "保存路线" : getString(R.string.route_edit_title))
-                .setView(input)
-                .setPositiveButton("保存", (dialog, which) -> {
-                    String routeName = input.getText() == null ? "" : input.getText().toString().trim();
-                    if (routeName.isEmpty()) {
-                        GoUtils.DisplayToast(this, "路线名称不能为空");
-                        return;
-                    }
-                    try {
-                        RouteDefinition routeDefinition;
-                        if (TextUtils.isEmpty(editingRouteId)) {
-                            routeDefinition = viewModel.saveRoute(routeName);
-                        } else {
-                            routeDefinition = viewModel.updateRoute(
-                                    editingRouteId,
-                                    routeName,
-                                    new ArrayList<>(viewModel.getCurrentPoints()),
-                                    editingShareInfo
-                            );
-                            editingRouteId = routeDefinition.getId();
+        RouteDialogs.input(this, TextUtils.isEmpty(editingRouteId) ? R.string.route_save_button : R.string.route_edit_title,
+                null, R.string.route_save_button, RouteDialogs.Field.NAME, getCurrentRouteName(), null,
+                R.string.route_name_placeholder, (name, extra, checked) -> {
+                    List<RoutePoint> points = new ArrayList<>(viewModel.getCurrentPoints());
+                    String routeId = editingRouteId;
+                    RouteShareInfo info = editingShareInfo;
+                    createState.setSaveEnabled(false);
+                    ioExecutor.execute(() -> {
+                        try {
+                            if (TextUtils.isEmpty(routeId)) {
+                                viewModel.saveRoute(name, points, RouteShareInfo.NONE);
+                            } else {
+                                viewModel.updateRoute(routeId, name, points, info);
+                            }
+                            runOnUiThread(() -> {
+                                if (isDestroyed() || isFinishing()) return;
+                                GoUtils.DisplayToast(this, getString(R.string.route_saved_notice));
+                                finish();
+                            });
+                        } catch (Exception exception) {
+                            runOnUiThread(() -> {
+                                if (isDestroyed() || isFinishing()) return;
+                                updateCreateModeUi();
+                                GoUtils.DisplayToast(this, getString(R.string.route_save_error_notice));
+                            });
                         }
-                        editingRouteName = routeDefinition.getName();
-                        GoUtils.DisplayToast(this, "路线已保存");
-                        finish();
-                    } catch (Exception exception) {
-                        GoUtils.DisplayToast(this, "保存路线失败");
-                    }
-                })
-                .setNegativeButton("取消", null)
-                .show();
+                    });
+                    return true;
+                });
     }
 
     private void showShareDialog() {
@@ -1129,20 +1071,10 @@ public class RouteCreateActivity extends BaseActivity {
         }
 
         if (hasCurrentPoints && hasLocalRoutes) {
-            String[] options = {
-                    getString(R.string.route_share_current_option),
-                    getString(R.string.route_share_local_option)
-            };
-            new AlertDialog.Builder(this)
-                    .setTitle(R.string.route_share_dialog_title)
-                    .setItems(options, (dialog, which) -> {
-                        if (which == 0) {
-                            showShareDetailDialog(getCurrentRouteName(), new ArrayList<>(viewModel.getCurrentPoints()));
-                        } else {
-                            showLocalRouteSelector(localRoutes);
-                        }
-                    })
-                    .show();
+            RouteDialogs.decision(this, R.string.route_share_dialog_title, 0,
+                    R.string.route_share_current_option,
+                    () -> showShareDetailDialog(getCurrentRouteName(), new ArrayList<>(viewModel.getCurrentPoints())),
+                    R.string.route_share_local_option, () -> showLocalRouteSelector(localRoutes));
             return;
         }
 
@@ -1155,42 +1087,21 @@ public class RouteCreateActivity extends BaseActivity {
     }
 
     private void showLocalRouteSelector(List<RouteDefinition> routes) {
-        CharSequence[] routeNames = new CharSequence[routes.size()];
-        for (int index = 0; index < routes.size(); index++) {
-            routeNames[index] = routes.get(index).getName();
-        }
-
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.route_share_select_local_title)
-                .setItems(routeNames, (dialog, which) -> {
-                    RouteDefinition selected = routes.get(which);
-                    showShareDetailDialog(selected.getName(), new ArrayList<>(selected.getPoints()));
-                })
-                .show();
+        List<String> labels = new ArrayList<>();
+        for (RouteDefinition route : routes) labels.add(route.getName());
+        RouteDialogs.pick(this, R.string.route_share_select_local_title, labels, index -> {
+            RouteDefinition selected = routes.get(index);
+            showShareDetailDialog(selected.getName(), new ArrayList<>(selected.getPoints()));
+        });
     }
 
     private void showShareDetailDialog(String defaultName, List<RoutePoint> points) {
-        View dialogView = getLayoutInflater().inflate(R.layout.dialog_route_share, null);
-        EditText nameInput = dialogView.findViewById(R.id.route_share_name_input);
-        CheckBox privacyCheckBox = dialogView.findViewById(R.id.route_share_privacy_checkbox);
-        nameInput.setText(defaultName);
-
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle(R.string.route_share_dialog_title)
-                .setView(dialogView)
-                .setPositiveButton(R.string.route_share_confirm, null)
-                .setNegativeButton(R.string.route_share_cancel, null)
-                .create();
-        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            String routeName = nameInput.getText() == null ? "" : nameInput.getText().toString().trim();
-            if (TextUtils.isEmpty(routeName)) {
-                GoUtils.DisplayToast(this, getString(R.string.route_share_name_empty));
-                return;
-            }
-            dialog.dismiss();
-            uploadSharedRoute(routeName, privacyCheckBox.isChecked(), points);
-        }));
-        dialog.show();
+        RouteDialogs.input(this, R.string.route_share_dialog_title, null, R.string.route_share_confirm,
+                RouteDialogs.Field.SHARE, defaultName, null, R.string.route_share_name_hint,
+                (name, extra, privacy) -> {
+                    uploadSharedRoute(name, privacy, points);
+                    return true;
+                });
     }
 
     private void uploadSharedRoute(String routeName, boolean privacyMode, List<RoutePoint> points) {

@@ -12,4 +12,14 @@
     <string name="setting_appearance_light">Light</string>
     <string name="setting_appearance_dark">Dark</string>
     <string name="setting_appearance_monet">Wallpaper colors</string>
+    <string name="setting_section_appearance">Appearance</string>
+    <string name="setting_section_pace">Pace</string>
+    <string name="setting_section_location">Location</string>
+    <string name="setting_section_log">Logs</string>
+    <string name="setting_section_backup">Backup</string>
+    <string name="setting_section_about">About</string>
+    <string name="home_mock_dialog_action">Open settings</string>
+    <string name="route_link_invalid_speed">Speed must be greater than 0.</string>
+    <string name="route_link_invalid_cadence">Cadence must be greater than 0.</string>
+    <string name="route_link_settings_save_failed">Failed to save simulation settings.</string>
 </resources>

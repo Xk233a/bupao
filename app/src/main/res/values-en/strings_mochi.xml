@@ -10,4 +10,15 @@
     <string name="route_meta_format">%1$s · %2$d points · %3$s</string>
     <string name="overlay_resize">Resize window</string>
     <string name="overlay_drag">Move window</string>
+    <string name="route_name_placeholder">Route name</string>
+    <string name="route_saved_notice">Route saved</string>
+    <string name="route_save_error_notice">Could not save route</string>
+    <string name="prompt_mock">Select mock location app</string>
+    <string name="prompt_mock_description">In Developer options, open Select mock location app and choose this app.</string>
+    <string name="prompt_overlay">Allow display over other apps</string>
+    <string name="prompt_overlay_description">Allow the overlay to view your route and control playback outside this app.</string>
+    <string name="prompt_gps">Enable location services</string>
+    <string name="prompt_gps_description">Turn on location services in system settings.</string>
+    <string name="prompt_wifi">Wi-Fi is on</string>
+    <string name="prompt_wifi_description">Wi-Fi can affect location results. You can turn it off in settings.</string>
 </resources>

@@ -10,4 +10,15 @@
     <string name="route_meta_format">%1$s · %2$d 点 · %3$s</string>
     <string name="overlay_resize">缩放悬浮窗</string>
     <string name="overlay_drag">拖动悬浮窗</string>
+    <string name="route_name_placeholder">路线名称</string>
+    <string name="route_saved_notice">路线已保存</string>
+    <string name="route_save_error_notice">保存路线失败</string>
+    <string name="prompt_mock">选择模拟位置应用</string>
+    <string name="prompt_mock_description">在开发者选项中，打开「选择模拟位置信息应用」并选择本应用。</string>
+    <string name="prompt_overlay">允许悬浮窗</string>
+    <string name="prompt_overlay_description">授予权限后，离开应用时可以用悬浮窗查看路线和控制模拟。</string>
+    <string name="prompt_gps">开启定位服务</string>
+    <string name="prompt_gps_description">请在系统设置中开启定位服务。</string>
+    <string name="prompt_wifi">无线网络已开启</string>
+    <string name="prompt_wifi_description">无线网络可能影响定位结果。可以在设置中关闭无线网络。</string>
 </resources>

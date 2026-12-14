@@ -56,7 +56,7 @@ internal fun ChoiceSheet(
                 contentPadding = PaddingValues(bottom = 16.dp)) {
                 if (results.isEmpty()) item { Text(stringResource(R.string.app_search_null)) }
                 items(results, key = { it }) { index ->
-                    val select = { close(); onSelect(index) }
+                    val select = { sheet.hide(); onSelect(index) }
                     MochiListCard(Modifier.fillMaxWidth()) {
                         MochiListRow(title = labels[index], onClick = select, chevron = action == null && preview == null,
                             trailing = preview?.let { play -> { MochiIconButton(onClick = { play(index) }) {
@@ -65,7 +65,7 @@ internal fun ChoiceSheet(
                         if (action != null && secondary != null) {
                             Row(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 MochiButton(onClick = select, modifier = Modifier.weight(1f)) { Text(action) }
-                                MochiButton(onClick = { close(); onSecondary(index) }, style = MochiButtonStyle.Tonal,
+                                MochiButton(onClick = { sheet.hide(); onSecondary(index) }, style = MochiButtonStyle.Tonal,
                                     modifier = Modifier.weight(1f)) { Text(secondary) }
                             }
                         }

@@ -1,4 +1,4 @@
-﻿package com.acooldog.toolbox.ui
+package com.acooldog.toolbox.ui
 
 import android.content.Context
 import android.view.View

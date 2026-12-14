@@ -437,4 +437,14 @@
     <string name="setting_appearance_light">浅色</string>
     <string name="setting_appearance_dark">深色</string>
     <string name="setting_appearance_monet">壁纸动态取色</string>
+    <string name="setting_section_appearance">外观</string>
+    <string name="setting_section_pace">配速</string>
+    <string name="setting_section_location">位置</string>
+    <string name="setting_section_log">日志</string>
+    <string name="setting_section_backup">备份</string>
+    <string name="setting_section_about">关于</string>
+    <string name="home_mock_dialog_action">打开设置</string>
+    <string name="route_link_invalid_speed">&#36895;&#24230;&#24517;&#39035;&#22823;&#20110; 0&#12290;</string>
+    <string name="route_link_invalid_cadence">&#27493;&#39057;&#24517;&#39035;&#22823;&#20110; 0&#12290;</string>
+    <string name="route_link_settings_save_failed">&#20445;&#23384;&#27169;&#25311;&#35774;&#32622;&#22833;&#36133;&#12290;</string>
 </resources>
