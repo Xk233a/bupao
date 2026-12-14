@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <code>v3.2.0-beta.1</code> · <code>com.xkstudio.bupao</code> · Android 9+ · GPL-3.0
+  <code>v3.2.0</code> · <code>com.xkstudio.bupao</code> · Android 9+ · GPL-3.0
 </p>
 
 <p align="center">
@@ -25,7 +25,7 @@
 
 典型流程是：**绘制路线 → 保存到路线库 → 选择路线 → 设置速度或步频等参数 → 开始模拟**。当前版本还提供路线队列切换、真实跑步联动、悬浮窗、NMEA 信号模拟、配置导出与导入、更新检查。路线模拟参数新增离线 OCR 自动切线彩蛋（神秘功能）。
 
-- 当前测试版：`v3.2.0-beta.1`（versionCode `30101`），正式版仍为 `v3.1.0`。
+- 当前正式版：`v3.2.0`（versionCode `30200`）。
 - 应用包名：`com.xkstudio.bupao`
 - 源码命名空间：`com.acooldog.toolbox`（历史沿用）
 - 最低系统：Android 9（API 28）
@@ -79,7 +79,7 @@
 
 ### 设置、关于与更新
 
-- 设置页提供步行/跑步/骑行速度、随机偏移开关与经纬度最大偏移、日志开关、历史位置有效期、版本号和关于入口。
+- 设置页提供外观模式、动态色、备份与恢复、更新检查和关于入口。模拟参数在运行页设置。
 - **配置导出与导入**位于设置页的独立备份分组。可通过系统文件选择器（SAF）将模拟参数、设置页偏好与全部路线的原始 JSON 打包为单一信封文件导出。导入前自动全量预检，通过后在红色弹窗中确认即可生效。
 - 关于页展示应用名称、版本号和源码仓库链接。
 - 更新检查请求 GitHub Releases 的最新发布；匿名 API 失败时回退读取仓库根目录的 `update.json`。
@@ -100,7 +100,7 @@
 | 日志 | xLog 1.11.1 |
 | 数据存储 | 本地 JSON 路线文件 + SharedPreferences |
 | 架构 | Activity + ViewModel + 领域模型/服务 + 文件仓库 |
-| 测试 | JUnit 4，`app/src/test` 下 11 个测试类、155 个测试方法（覆盖模拟引擎、路线切换、路线仓库、路线编辑、更新检查、神秘功能领域状态机与解析器，以及配置备份编解码与服务） |
+| 测试 | JUnit 4，`app/src/test` 下 12 个测试类、164 个测试方法（覆盖模拟引擎、路线切换、路线仓库、路线编辑、更新检查、神秘功能领域状态机与解析器，以及配置备份编解码与服务） |
 
 ## 目录结构
 
@@ -245,16 +245,16 @@ https://raw.githubusercontent.com/Xk233a/bupao/main/update.json
 
 `tag_name`（或 `update.json` 中的 `version`）高于当前安装包的 `versionName` 时提示更新；下载地址只接受本项目 GitHub Releases 下的 `.apk` 文件。自动检查成功后会记录时间，24 小时内不再自动检查；手动“检查更新”不受此间隔限制。
 
-GitHub Release 标签与 `app/build.gradle` 的 `versionName` 保持一致。Debug、Release 分目录输出，文件名均为 `bupao_arm64_v8a_<versionName>.apk`，例如 `bupao_arm64_v8a_v3.2.0-beta.1.apk`。带预发布后缀的标签发布为 Pre-release，保留正式版的 `update.json`。发布正式版时同步更新清单版本号与 APK 下载地址。
+GitHub Release 标签与 `app/build.gradle` 的 `versionName` 保持一致。Debug、Release 分目录输出，文件名均为 `bupao_arm64_v8a_<versionName>.apk`，例如 `bupao_arm64_v8a_v3.2.0.apk`。带预发布后缀的标签发布为 Pre-release，保留正式版的 `update.json`。发布正式版时同步更新清单版本号与 APK 下载地址。
 
 ## 当前状态与已知限制
 
-- 当前版本聚焦本地路线绘制、路线库和路线模拟。源码中仍保留共享路线、NFC 工具等旧模块的领域代码、字符串和布局资源，但当前 v3.1.0 界面未提供这些功能的完整入口。
+- 当前版本聚焦本地路线绘制、路线库和路线模拟。源码中仍保留共享路线、NFC 工具等旧模块的领域代码、字符串和布局资源，但当前 v3.2.0 界面未提供这些功能的完整入口。
 - 设置页中的默认步行/跑步/骑行速度、随机偏移开关、日志开关与历史位置有效期等选项来自早期功能，当前路线模拟主要使用模拟面板与“模拟设置”弹窗中的参数。
 - 模拟会话由 `RouteRunActivity` 持有，离开页面可以被悬浮窗接管显示，但页面被系统销毁时会停止模拟。
 - 仓库不包含百度地图 AK、签名证书和共享服务端；这些都需要使用者自行准备。
 - 仅打包 `arm64-v8a`，且没有 UI/Instrumentation 自动化测试；`app/src/test` 中是 JVM 单元测试。
-- `docs/本次改进与验证.md` 记录的是 v2.4.x 时期的改进与验证结果，部分内容已不能代表当前 v3.1.0。
+- `docs/本次改进与验证.md` 记录的是 v2.4.x 时期的改进与验证结果，部分内容已不能代表当前 v3.2.0。
 
 ## 致谢
 

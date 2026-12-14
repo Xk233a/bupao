@@ -58,8 +58,8 @@ android {
         applicationId "com.xkstudio.bupao"
         minSdkVersion 28
         targetSdkVersion 36
-        versionCode 30101
-        versionName 'v3.2.0-beta.1' // https://semver.org/lang/zh-CN/
+        versionCode 30200
+        versionName 'v3.2.0' // https://semver.org/lang/zh-CN/
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         resourceConfigurations += ['zh', 'zh-rCN', 'en', 'en-rUS']
         ndk {

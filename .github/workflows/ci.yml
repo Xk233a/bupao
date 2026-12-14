@@ -1,7 +1,7 @@
 name: CI 构建验证
 
-# 仅做编译与单元测试验证，不发布。
-# 自动发布需另建独立流水线：仅 v* tag 或手动触发，与本流水线分离。
+# 仅做编译、单元测试和 Lint 验证，不发布。
+# 自动发布走独立 release.yml 流水线：仅 v* tag 或手动触发，与本流水线分离。
 
 on:
   push:
@@ -62,6 +62,17 @@ jobs:
 
       - name: 编译 Release（验证 R8 与资源收缩，产物用测试章签名）
         run: ./gradlew :app:assembleRelease --stacktrace
+
+      - name: 检查 Debug 和 Release Lint
+        run: ./gradlew --no-configuration-cache --continue :app:lintDebug :app:lintRelease --stacktrace
+
+      - name: 上传 Lint 报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lint-reports
+          path: app/build/reports/lint-results-*
+          retention-days: 7
 
       - name: 上传 Debug APK
         uses: actions/upload-artifact@v4

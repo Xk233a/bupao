@@ -2,7 +2,7 @@
 
 ## 0. 阅读说明
 
-源码结论以当前工作区实现为依据，调研日期为 2026-12-09，Git 基线为 `3ae1d8c`。文件行号对应本次工作区。文中的调研过程记录由主会话提供，源码只能证明实现行为。后续定位时可同时使用文件路径和函数名。本文已同步至 **`v3.1.0`（versionCode `30100`）**，包含神秘功能、配置导出/导入及更新后的 CI 构建验证流程。神秘功能模块补充更新于 2026-12-13（基线 `0308e7e`，已完成 Android 15 真机验证）。配置导出/导入（backup）模块补充更新于 2026-12-13（基线 `3d19ec3`，已完成 CI 与真机验证）。
+源码结论以当前工作区实现为依据，调研日期为 2026-12-09，Git 基线为 `3ae1d8c`。早期行号为历史定位参考，请按当前文件和方法名查找。文中的调研过程记录由主会话提供，源码只能证明实现行为。后续定位时可同时使用文件路径和函数名。本文已同步至 **`v3.2.0`（versionCode `30200`）**，包含神秘功能、配置导出/导入及更新后的 CI 构建验证流程。神秘功能模块补充更新于 2026-12-13（基线 `0308e7e`，已完成 Android 15 真机验证）。配置导出/导入（backup）模块补充更新于 2026-12-13（基线 `3d19ec3`，已完成 CI 与真机验证）。
 
 本文把结论分成三类。
 
@@ -17,10 +17,10 @@
 本项目是一个 Android 路线模拟工具。用户可以在百度地图上绘制或记录路线，把路线保存为本地 JSON 文件，在运行页按速度或步频推进路线，并把每一帧的位置、速度、方向交给 Android 模拟定位前台服务。主入口、三个主要页面和前台服务在以下位置注册或实现。
 
 - 应用启动类为 `GoApplication`，负责日志、百度地图 SDK 和百度定位 SDK 初始化。见 [app/src/main/java/com/acooldog/toolbox/GoApplication.java:22](../app/src/main/java/com/acooldog/toolbox/GoApplication.java:22)。
-- Launcher Activity 为 `HomeActivity`。见 [app/src/main/AndroidManifest.xml:68](../app/src/main/AndroidManifest.xml:68)。
+- Launcher Activity 为 `MainActivity`。见 [app/src/main/AndroidManifest.xml:68](../app/src/main/AndroidManifest.xml:68)。
 - 路线绘制页为 `RouteCreateActivity`。见 [app/src/main/AndroidManifest.xml:79](../app/src/main/AndroidManifest.xml:79)。
 - 路线模拟页为 `RouteRunActivity`。见 [app/src/main/AndroidManifest.xml:86](../app/src/main/AndroidManifest.xml:86)。
-- 路线库页为 `RouteActivity`。见 [app/src/main/AndroidManifest.xml:93](../app/src/main/AndroidManifest.xml:93)。
+- 路线库页为 `MainActivity`。见 [app/src/main/AndroidManifest.xml:93](../app/src/main/AndroidManifest.xml:93)。
 - 位置注入服务为 `ServiceGo`，声明为位置类型前台服务。见 [app/src/main/AndroidManifest.xml:63](../app/src/main/AndroidManifest.xml:63)。
 - 神秘功能截屏监控服务为 `MysteryScreenMonitorService`，声明为 `foregroundServiceType="mediaProjection"`，与 `ServiceGo` 独立解耦。见 `app/src/main/AndroidManifest.xml`。
 
@@ -77,7 +77,7 @@ MysteryScreenMonitorService (mediaProjection + 离线 ML Kit 中文 OCR)
 配置导出/导入通过设置页旁路运行。
 
 ```text
-SettingsActivity / SettingsScreen / SettingsBackupViewModel
+MainActivity / SettingsScreen / SettingsBackupViewModel
   -> BackupCoordinator (单线程后台 I/O + SAF 64 MiB 上限)
   -> BackupService + BackupEnvelopeCodec (纯 Java 信封编解码与预检)
   -> RepositoryRouteTextStore -> FileRouteRepository (原始文本原子读写)
@@ -101,12 +101,12 @@ SettingsActivity / SettingsScreen / SettingsBackupViewModel
 | 模块 | 职责 | 关键文件 | 依赖 |
 |---|---|---|---|
 | 应用初始化 | 初始化 XLog、百度地图 SDK、百度定位 SDK | `app/src/main/java/com/acooldog/toolbox/GoApplication.java` | `BuildConfig.MAPS_API_KEY`、百度 SDK |
-| 首页 | 权限状态、模拟位置状态、进入各功能页、检查更新 | `app/src/main/java/com/acooldog/toolbox/HomeActivity.kt`、`app/src/main/java/com/acooldog/toolbox/ui/HomeScreen.kt` | `GoUtils`、`UpdateCheckPolicy`、`GiteeReleaseChecker` |
+| 首页 | 权限状态、模拟位置状态、进入各功能页、检查更新 | `app/src/main/java/com/acooldog/toolbox/MainActivity.kt`、`app/src/main/java/com/acooldog/toolbox/ui/HomeScreen.kt` | `GoUtils`、`UpdateCheckPolicy`、`GiteeReleaseChecker` |
 | 窗口适配 | 系统栏和输入法 inset 处理 | `app/src/main/java/com/acooldog/toolbox/BaseActivity.java` | AndroidX WindowCompat |
-| 设置与关于 | 读写默认 SharedPreferences、显示版本和仓库入口 | `app/src/main/java/com/acooldog/toolbox/SettingsActivity.kt`、`app/src/main/java/com/acooldog/toolbox/ui/SettingsScreen.kt`、`app/src/main/java/com/acooldog/toolbox/AboutActivity.kt`、`app/src/main/java/com/acooldog/toolbox/ui/AboutScreen.kt` | Mochi Compose、`GoUtils` |
+| 设置与关于 | 读写默认 SharedPreferences、显示版本和仓库入口 | `app/src/main/java/com/acooldog/toolbox/MainActivity.kt`、`app/src/main/java/com/acooldog/toolbox/ui/SettingsScreen.kt`、`app/src/main/java/com/acooldog/toolbox/MainActivity.kt`、`app/src/main/java/com/acooldog/toolbox/ui/AboutScreen.kt` | Mochi Compose、`GoUtils` |
 | 主题 | 统一 Mochi 主题和品牌色 | `app/src/main/java/com/acooldog/toolbox/ui/theme/PaodouTheme.kt` | `mochi-compose` |
 
-首页的实际导航回调在 [app/src/main/java/com/acooldog/toolbox/HomeActivity.kt:56](../app/src/main/java/com/acooldog/toolbox/HomeActivity.kt:56) 到 [app/src/main/java/com/acooldog/toolbox/HomeActivity.kt:78](../app/src/main/java/com/acooldog/toolbox/HomeActivity.kt:78)。设置页目前直接使用默认 `PreferenceManager`，与路线模拟使用的 `SimulationPrefsStore` 是两套存储。见 [app/src/main/java/com/acooldog/toolbox/ui/SettingsScreen.kt:31](../app/src/main/java/com/acooldog/toolbox/ui/SettingsScreen.kt:31) 和 [app/src/main/java/com/acooldog/toolbox/config/SimulationPrefsStore.java:29](../app/src/main/java/com/acooldog/toolbox/config/SimulationPrefsStore.java:29)。
+首页的实际导航回调在 [app/src/main/java/com/acooldog/toolbox/MainActivity.kt:56](../app/src/main/java/com/acooldog/toolbox/MainActivity.kt:56) 到 [app/src/main/java/com/acooldog/toolbox/MainActivity.kt:78](../app/src/main/java/com/acooldog/toolbox/MainActivity.kt:78)。设置页目前直接使用默认 `PreferenceManager`，与路线模拟使用的 `SimulationPrefsStore` 是两套存储。见 [app/src/main/java/com/acooldog/toolbox/ui/SettingsScreen.kt:31](../app/src/main/java/com/acooldog/toolbox/ui/SettingsScreen.kt:31) 和 [app/src/main/java/com/acooldog/toolbox/config/SimulationPrefsStore.java:29](../app/src/main/java/com/acooldog/toolbox/config/SimulationPrefsStore.java:29)。
 
 ### 2.2 路线领域模型
 
@@ -153,7 +153,7 @@ Compose 面板只负责显示状态和触发回调。三块面板分别由 `Crea
 路线库页面的调用链如下。
 
 ```text
-RouteActivity.onResume
+MainActivity.onResume
   -> RouteListViewModel.refresh
   -> RouteListViewModel.execute
   -> GetRoutesUseCase.execute
@@ -163,7 +163,7 @@ RouteActivity.onResume
   -> RouteLibraryScreen.observeAsState
 ```
 
-证据位置为 [app/src/main/java/com/acooldog/toolbox/RouteActivity.kt:78](../app/src/main/java/com/acooldog/toolbox/RouteActivity.kt:78)、[app/src/main/java/com/acooldog/toolbox/route/presentation/RouteListViewModel.java:50](../app/src/main/java/com/acooldog/toolbox/route/presentation/RouteListViewModel.java:50)、[app/src/main/java/com/acooldog/toolbox/route/presentation/RouteListViewModel.java:114](../app/src/main/java/com/acooldog/toolbox/route/presentation/RouteListViewModel.java:114) 和 [app/src/main/java/com/acooldog/toolbox/ui/RouteLibraryScreen.kt:54](../app/src/main/java/com/acooldog/toolbox/ui/RouteLibraryScreen.kt:54)。
+证据位置为 [app/src/main/java/com/acooldog/toolbox/MainActivity.kt:78](../app/src/main/java/com/acooldog/toolbox/MainActivity.kt:78)、[app/src/main/java/com/acooldog/toolbox/route/presentation/RouteListViewModel.java:50](../app/src/main/java/com/acooldog/toolbox/route/presentation/RouteListViewModel.java:50)、[app/src/main/java/com/acooldog/toolbox/route/presentation/RouteListViewModel.java:114](../app/src/main/java/com/acooldog/toolbox/route/presentation/RouteListViewModel.java:114) 和 [app/src/main/java/com/acooldog/toolbox/ui/RouteLibraryScreen.kt:54](../app/src/main/java/com/acooldog/toolbox/ui/RouteLibraryScreen.kt:54)。
 
 ### 2.5 路线模拟领域和运行编排
 
@@ -221,7 +221,7 @@ RouteRunActivity.toggleSimulation
 
 实时编辑不直接写文件。它在地图上生成新的 `RouteDefinition`，调用 `viewModel.replaceSelectedRoute` 更新内存选中路线。若编辑的是当前活动路线，ViewModel 同时调用 `simulationEngine.updateRoute`，引擎按当前循环已走距离重新对齐新几何。见 [app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:1237](../app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:1284)、[app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:1382](../app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:1407) 和 [app/src/main/java/com/acooldog/toolbox/route/presentation/RouteRunViewModel.java:250](../app/src/main/java/com/acooldog/toolbox/route/presentation/RouteRunViewModel.java:261)。
 
-关闭实时编辑时，Activity 用此前的 `originalEditableRouteDefinition` 恢复内存快照。这个路径不调用 `persistRouteEdits`，因此实时编辑是否落盘取决于其它明确保存入口。当前源码中 `persistRouteEdits` 只有定义，未找到调用方。见 [app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:1020](../app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:1049)、[app/src/main/java/com/acooldog/toolbox/route/presentation/RouteRunViewModel.java:264](../app/src/main/java/com/acooldog/toolbox/route/presentation/RouteRunViewModel.java:270)。
+运行页的临时编辑仅影响本次运行。关闭开关时恢复原始快照，保存持久修改请使用路线编辑页。
 
 ### 2.6 定位注入
 
@@ -335,35 +335,37 @@ NFC 领域层已经拆出读取、解析、发送三个接口。
 
 ### 2.11 更新检查
 
-首页首次创建时请求权限、刷新模拟位置状态并执行自动更新检查。自动检查受 `UpdateCheckPolicy` 的 24 小时窗口限制，手动检查跳过该限制。见 [app/src/main/java/com/acooldog/toolbox/HomeActivity.kt:49](../app/src/main/java/com/acooldog/toolbox/HomeActivity.kt:81) 和 [app/src/main/java/com/acooldog/toolbox/update/UpdateCheckPolicy.java:3](../app/src/main/java/com/acooldog/toolbox/update/UpdateCheckPolicy.java:11)。
+首页首次创建时请求权限、刷新模拟位置状态并执行自动更新检查。自动检查受 `UpdateCheckPolicy` 的 24 小时窗口限制，手动检查跳过该限制。见 [app/src/main/java/com/acooldog/toolbox/MainActivity.kt:49](../app/src/main/java/com/acooldog/toolbox/MainActivity.kt:81) 和 [app/src/main/java/com/acooldog/toolbox/update/UpdateCheckPolicy.java:3](../app/src/main/java/com/acooldog/toolbox/update/UpdateCheckPolicy.java:11)。
 
 `GiteeReleaseChecker` 的类名没有反映当前实现。源码实际先请求 GitHub latest release API，失败后请求 GitHub 仓库中的 `update.json`。下载地址只接受 GitHub releases 路径下的 `.apk`。见 [app/src/main/java/com/acooldog/toolbox/update/GiteeReleaseChecker.java:15](../app/src/main/java/com/acooldog/toolbox/update/GiteeReleaseChecker.java:19) 和 [app/src/main/java/com/acooldog/toolbox/update/GiteeReleaseChecker.java:27](../app/src/main/java/com/acooldog/toolbox/update/GiteeReleaseChecker.java:49)。
 
-首页成功取得新版本后，根据用户忽略的 tag 决定是否显示弹窗，下载按钮通过 `ACTION_VIEW` 打开下载地址。见 [app/src/main/java/com/acooldog/toolbox/HomeActivity.kt:131](../app/src/main/java/com/acooldog/toolbox/HomeActivity.kt:177)。
+首页成功取得新版本后，根据用户忽略的 tag 决定是否显示弹窗，下载按钮通过 `ACTION_VIEW` 打开下载地址。见 [app/src/main/java/com/acooldog/toolbox/MainActivity.kt:131](../app/src/main/java/com/acooldog/toolbox/MainActivity.kt:177)。
 
 
 ### 2.12 神秘功能（离线 OCR 自动平滑切线）
 
-- 入口：路线模拟页「参数」弹窗中的 `section_settings_mystery`（名称“神秘功能”，副标题“为特定app准备的彩蛋”，字母导航 `神`），由 `mystery/ui/MysterySettingsSectionController` 独立管理开关、全局切线入口策略（`NEAREST_POINT` / `ROUTE_START`）、映射列表增删改与实时运行诊断面板；配置通过 `mystery/ui/MysteryPrefsBridge` 读写 `SimulationPrefsStore`。
+- 入口：路线模拟页「参数」弹窗中的 `section_settings_mystery`（名称“神秘功能”，副标题“为特定app准备的彩蛋”，字母导航 `神`），由 `ui/MysterySection.kt` 独立管理开关、全局切线入口策略（`NEAREST_POINT` / `ROUTE_START`）、映射列表增删改与实时运行诊断面板；配置通过 `mystery/ui/MysteryPrefsBridge` 读写 `SimulationPrefsStore`。
 - 领域层（`mystery/domain/`，纯 Java 零 Android 依赖，兼容 Android ICU 正则与 API 28）：`CheckpointTextParser` 按视觉行聚类 OCR 文本块，清洗距离后缀与左侧图标误识，识别待分配/未打卡/已打卡状态；`MysteryAutoSwitchStateMachine` 以去噪归一化完全匹配（两端对称忽略空白、大小写、全半角及常见杂散分隔符，不做包含匹配）+ 2 帧稳定防抖驱动切线与自动回切启动模拟时的初始路线。
 - 采集与 OCR 服务（`mystery/service/`）：`MysteryScreenMonitorService` 每 2.5s 采样一次（宽 ≤ 1080px 偶数对齐、仅裁剪底部 62%~96% 卡片区域，监听单应用录屏可见性变化），经 `MysteryFrameDiffFilter`（`64×16` 灰度差分 + 暗屏跳过 + 15s 兜底刷新）节流后交捆绑版 ML Kit 离线中文 OCR（无需 Google Play）识别，并向 `XLog` 输出 `[Mystery]` 诊断日志。
 - 运行编排（`mystery/runtime/MysteryRuntimeController`）：协调 `MediaProjection` 授权、服务启停、热更新、防自动切线触发手动重置及切线调用。
 
 ### 2.13 配置导出与导入（backup）
 
-- 设置页在“日志开关”与“版本号”之间提供导出和导入入口，通过 SAF 创建或选择文件。导入预检通过后显示红色破坏性确认弹窗。`SettingsBackupViewModel` 管理操作状态，页面通过 `externalRevision` 和 `OnSharedPreferenceChangeListener` 刷新设置。
+- 设置页在备份分组中提供导出和导入入口，通过 SAF 创建或选择文件。导入预检通过后显示红色破坏性确认弹窗。`SettingsBackupViewModel` 管理操作状态，页面通过 `externalRevision` 和 `OnSharedPreferenceChangeListener` 刷新设置。
 - `backup/domain/` 是纯 Java 领域层，零 Android 依赖。`BackupEnvelopeCodec` 兼容 Android `org.json` 的 `Double` 与 JVM `org.json` 的 `BigDecimal`，`BackupService` 在写入前全量预检路线与设置类型，并通过 `RouteFileId.isValid` 校验路线 ID。
 - `BackupCoordinator` 封装 SAF 读写并执行 64 MiB 上限校验。导出优先使用 `"wt"` 模式截断写入，降级时调用 `truncate(0)`。
-- `RepositoryRouteTextStore` 复用 `FileRouteRepository` 的 `listRouteIds()`、`readAllRouteTexts()`、`validateRouteText()` 和 `writeRouteText()`。`BackupSettingsStores` 分别桥接 `SimulationPrefsStore` 类型表与设置页默认 `SharedPreferences` 的 8 键白名单 `DEFAULT_STORE_KEYS`，保持两套存储隔离。
+- `RepositoryRouteTextStore` 复用 `FileRouteRepository` 的 `listRouteIds()`、`readRouteText(id)`、`validateRouteText()` 和 `writeRouteText()`。`BackupSettingsStores` 分别桥接 `SimulationPrefsStore` 类型表与设置页默认 `SharedPreferences` 的 10 键白名单 `DEFAULT_STORE_KEYS`，保持两套存储隔离。
+
+导出逐条写入受限临时文件。恢复前仓储在同一目录原子发布撤销日志，备份现有路线及两套设置，标记本次新增路线。两套设置提交成功后移走日志，发生异常时回滚。进程意外退出后，下次仓储访问先恢复未完成批次。普通列表显示可读取的路线并提示跳过异常条目。
 
 ## 3. 关键流程执行路径
 
 ### 3.1 从首页进入路线绘制
 
 ```text
-HomeActivity.onCreate [app/src/main/java/com/acooldog/toolbox/HomeActivity.kt:49]
+MainActivity.onCreate [app/src/main/java/com/acooldog/toolbox/MainActivity.kt:49]
   -> HomeScreen.onOpenCreate [app/src/main/java/com/acooldog/toolbox/ui/HomeScreen.kt:55]
-  -> startActivity(RouteCreateActivity) [app/src/main/java/com/acooldog/toolbox/HomeActivity.kt:63]
+  -> startActivity(RouteCreateActivity) [app/src/main/java/com/acooldog/toolbox/MainActivity.kt:63]
   -> RouteCreateActivity.onCreate [app/src/main/java/com/acooldog/toolbox/RouteCreateActivity.java:146]
   -> 地图和三个 ComposeView [app/src/main/res/layout/activity_route_create.xml:7]
   -> initMap [app/src/main/java/com/acooldog/toolbox/RouteCreateActivity.java:223]
@@ -374,7 +376,7 @@ HomeActivity.onCreate [app/src/main/java/com/acooldog/toolbox/HomeActivity.kt:49
   -> observeRoutePoints [app/src/main/java/com/acooldog/toolbox/RouteCreateActivity.java:557]
 ```
 
-证据见 [app/src/main/java/com/acooldog/toolbox/HomeActivity.kt:56](../app/src/main/java/com/acooldog/toolbox/HomeActivity.kt:67) 和 [app/src/main/java/com/acooldog/toolbox/RouteCreateActivity.java:145](../app/src/main/java/com/acooldog/toolbox/RouteCreateActivity.java:170)。
+证据见 [app/src/main/java/com/acooldog/toolbox/MainActivity.kt:56](../app/src/main/java/com/acooldog/toolbox/MainActivity.kt:67) 和 [app/src/main/java/com/acooldog/toolbox/RouteCreateActivity.java:145](../app/src/main/java/com/acooldog/toolbox/RouteCreateActivity.java:170)。
 
 ### 3.2 点击地图保存路线
 
@@ -400,7 +402,7 @@ onMapClick [app/src/main/java/com/acooldog/toolbox/RouteCreateActivity.java:228]
 ### 3.3 路线库导入
 
 ```text
-importLauncher [app/src/main/java/com/acooldog/toolbox/RouteActivity.kt:24]
+importLauncher [app/src/main/java/com/acooldog/toolbox/MainActivity.kt:24]
   -> RouteListViewModel.importRoute [app/src/main/java/com/acooldog/toolbox/route/presentation/RouteListViewModel.java:60]
   -> execute [app/src/main/java/com/acooldog/toolbox/route/presentation/RouteListViewModel.java:114]
   -> importSingle / ContentResolver [app/src/main/java/com/acooldog/toolbox/route/presentation/RouteListViewModel.java:99]
@@ -413,7 +415,7 @@ importLauncher [app/src/main/java/com/acooldog/toolbox/RouteActivity.kt:24]
   -> getRoutes / mainHandler 发布结果 [app/src/main/java/com/acooldog/toolbox/route/presentation/RouteListViewModel.java:127]
 ```
 
-证据见 [app/src/main/java/com/acooldog/toolbox/RouteActivity.kt:24](../app/src/main/java/com/acooldog/toolbox/RouteActivity.kt:34)、[app/src/main/java/com/acooldog/toolbox/route/presentation/RouteListViewModel.java:60](../app/src/main/java/com/acooldog/toolbox/route/presentation/RouteListViewModel.java:111) 和 [app/src/main/java/com/acooldog/toolbox/route/data/FileRouteRepository.java:122](../app/src/main/java/com/acooldog/toolbox/route/data/FileRouteRepository.java:137)。
+证据见 [app/src/main/java/com/acooldog/toolbox/MainActivity.kt:24](../app/src/main/java/com/acooldog/toolbox/MainActivity.kt:34)、[app/src/main/java/com/acooldog/toolbox/route/presentation/RouteListViewModel.java:60](../app/src/main/java/com/acooldog/toolbox/route/presentation/RouteListViewModel.java:111) 和 [app/src/main/java/com/acooldog/toolbox/route/data/FileRouteRepository.java:122](../app/src/main/java/com/acooldog/toolbox/route/data/FileRouteRepository.java:137)。
 
 ### 3.4 启动普通路线模拟
 
@@ -588,7 +590,7 @@ simulateCampusRunEntry（当前无调用方）[app/src/main/java/com/acooldog/to
 | NFC 配置列表 | `simulation_prefs_store` 中的 `nfc_saved_configs` JSON 字符串 | `persistSavedNfcConfigs` | `getSavedNfcConfigs` |
 | 神秘功能配置 | `simulation_prefs_store` 中的 `route_mystery_enabled`（总开关）、`route_mystery_entry_policy`（入口策略，默认 `nearest_point`）、`route_mystery_mappings_json`（打卡点→路线映射 JSON 数组） | `MysteryPrefsBridge` 写入 `SimulationPrefsStore` | `MysteryPrefsBridge` 读取 `SimulationPrefsStore` |
 | 内部账号 | SharedPreferences `internal_auth_store` | `InternalAuthStore.saveSession` | `getToken/getProfile` |
-| 自动更新状态 | 默认 SharedPreferences | `HomeActivity` 直接 `putLong/putString` | `HomeActivity` 直接读取 |
+| 自动更新状态 | 默认 SharedPreferences | `MainActivity` 直接 `putLong/putString` | `MainActivity` 直接读取 |
 | 隐私路线预览 | 仅内存中的 `RouteDefinition`；其 `file` 字段指向 `cacheDir/shared_preview_{id}.route.json`，当前方法不写该文件 | `RouteRunActivity.loadSharedRouteForSimulation` | 当前 Activity 内存中的 `RouteDefinition` |
 | 日志 | `getExternalFilesDir("Logs")/跑都不跑.log` | `GoApplication.initXlog` | 未发现业务读取；其中含神秘功能 `[Mystery]` 诊断日志 |
 
@@ -629,7 +631,7 @@ simulateCampusRunEntry（当前无调用方）[app/src/main/java/com/acooldog/to
 
 Release 开启 R8 压缩和资源收缩，Debug 只有在两个本地测试模块都存在时才启用 `ENABLE_ALGORITHM_TEST=true`。见 [app/build.gradle:79](../app/build.gradle:105)。
 
-当前发布版本为 **`v3.1.0`（versionCode `30100`）**。`.github/workflows/ci.yml` 在 push/PR 到 `main` 及手动触发时执行 Debug/Release 构建和 JVM 单元测试，并上传 APK；签名与百度 AK 可通过可选 Secrets 注入，未配置时仍可完成编译验证。
+当前发布版本为 **`v3.2.0`（versionCode `30200`）**。`.github/workflows/ci.yml` 在 push/PR 到 `main` 及手动触发时执行 Debug/Release 构建和 JVM 单元测试，并上传 APK；签名与百度 AK 可通过可选 Secrets 注入，未配置时仍可完成编译验证。
 
 神秘功能新增捆绑版离线中文 OCR 依赖 `com.google.mlkit:text-recognition-chinese:16.0.1`，本地 TFLite 模型随 APK 打包，无需 Google Play。
 
@@ -660,15 +662,15 @@ Release 开启 R8 压缩和资源收缩，Debug 只有在两个本地测试模�
 - 神秘功能领域层：`app/src/test/java/com/acooldog/toolbox/mystery/domain/` 下的 `CheckpointTextParserTest`、`MysteryAutoSwitchStateMachineTest`、`MysteryDomainModelsTest` 三个 JVM 单元测试类。
 - `BackupEnvelopeCodecTest` 覆盖信封编解码和路线原始文本往返，`BackupServiceTest` 覆盖导入全量预检，`FileRouteRepositoryTest` 覆盖路线原始文本读写、ID 枚举和写入前预检。
 
-未发现覆盖 `ServiceGo`、`RouteRunActivity`、`RouteCreateActivity`、NFC Android Intent、共享 API 真正网络交互、悬浮窗和 Compose UI 的自动化测试。`MysteryScreenMonitorService` 与神秘功能运行时控制器同样无自动化测试，但已通过真机验证。`SettingsActivity` / `BackupCoordinator` 的 SAF 交互已通过真机验证，尚无自动化测试。当前总计 11 个测试类、155 个 JVM 单元测试用例（已由 CI 验证）。
+未发现覆盖 `ServiceGo`、`RouteRunActivity`、`RouteCreateActivity`、NFC Android Intent、共享 API 真正网络交互、悬浮窗和 Compose UI 的自动化测试。`MysteryScreenMonitorService` 与神秘功能运行时控制器同样无自动化测试，但已通过真机验证。`MainActivity` / `BackupCoordinator` 的 SAF 交互已通过真机验证，尚无自动化测试。v3.2.0 共 12 个测试类、164 项 JVM 测试。上文真机结果仅适用于历史版本。
 
 ## 7. 风险与改进点
 
-以下项目是从源码结构或调用关系直接发现的问题线索。它们没有在本次任务中修改。
+以下记录当前行为和仍需真机回归的边界。
 
 ### 7.1 运行服务生命周期
 
-`RouteRunActivity.onDestroy` 会停止 ViewModel 模拟并解绑服务，但未调用 `stopService`。`ServiceGo` 自身返回 `START_STICKY`，在服务继续存活或被系统重启时可能继续注入最后一个位置。证据见 [app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:403](../app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:420)、[app/src/main/java/com/acooldog/toolbox/service/ServiceGo.java:112](../app/src/main/java/com/acooldog/toolbox/service/ServiceGo.java:123) 和 [app/src/main/java/com/acooldog/toolbox/service/ServiceGo.java:217](../app/src/main/java/com/acooldog/toolbox/service/ServiceGo.java:228)。是否属于产品设计需要真机验证。
+运行会话由 RouteRunViewModel 和 ServiceGateway 持有。配置重建保留会话，主动结束、自然完成或退出时解绑并停止 ServiceGo。服务采用 START_NOT_STICKY。完成提醒在 ViewModel 内记录并由用户确认清除。
 
 ### 7.2 暂停后的定位行为
 
@@ -676,11 +678,11 @@ Release 开启 R8 压缩和资源收缩，Debug 只有在两个本地测试模�
 
 ### 7.3 实时编辑的持久化边界
 
-运行页实时编辑会更新引擎和当前页面内存对象，但没有发现 `persistRouteEdits` 的调用方。退出运行页或重新读取路线库后，源码证据不足以证明编辑结果会保留。相关入口见 [app/src/main/java/com/acooldog/toolbox/route/presentation/RouteRunViewModel.java:264](../app/src/main/java/com/acooldog/toolbox/route/presentation/RouteRunViewModel.java:270) 和 [app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:1020](../app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:1049)。
+运行页的临时编辑仅影响本次运行。关闭开关时恢复原始快照，保存持久修改请使用路线编辑页。
 
 ### 7.4 单体 Activity 的职责密度
 
-`RouteRunActivity` 同时包含地图绘制、路线切换、共享网络、NFC 配置逻辑、模拟配置解析、步数联动、完成提醒、悬浮窗和大量对话框。文件约 4115 行。主要方法可在 [app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:572](../app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:572)、[app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:879](../app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:879)、[app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:1816](../app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:1816)、[app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:1995](../app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:1995) 和 [app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:3233](../app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:3233) 查找；其中部分方法没有已接通调用方。后续拆分时，可优先评估共享网络、NFC 配置、悬浮窗和设置表单职责。
+`RouteRunActivity` 同时包含地图绘制、路线切换、共享网络、NFC 配置逻辑、模拟配置解析、步数联动、完成提醒、悬浮窗和大量对话框。服务绑定已拆到独立的 ServiceGateway。主要方法可在 [app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:572](../app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:572)、[app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:879](../app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:879)、[app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:1816](../app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:1816)、[app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:1995](../app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:1995) 和 [app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:3233](../app/src/main/java/com/acooldog/toolbox/RouteRunActivity.java:3233) 查找；其中部分方法没有已接通调用方。后续拆分时，可优先评估共享网络、NFC 配置、悬浮窗和设置表单职责。
 
 ### 7.5 存储实现并存
 
@@ -699,8 +701,8 @@ Release 开启 R8 压缩和资源收缩，Debug 只有在两个本地测试模�
 
 | 故障现象 | 首先阅读 | 接着阅读 |
 |---|---|---|
-| 首页打不开或百度地图初始化失败 | `GoApplication.java`、`AndroidManifest.xml` | `app/build.gradle`、`HomeActivity.kt` |
-| 首页提示没有模拟位置权限 | `HomeActivity.kt` | `GoUtils.java`、`MockLocationPermissionManager.java` |
+| 首页打不开或百度地图初始化失败 | `GoApplication.java`、`AndroidManifest.xml` | `app/build.gradle`、`MainActivity.kt` |
+| 首页提示没有模拟位置权限 | `MainActivity.kt` | `GoUtils.java`、`MockLocationPermissionManager.java` |
 | 地图点位坐标偏移 | `RouteCreateActivity.java`、`RouteRunActivity.java` | `MapUtils.java`、`RoutePointJsonCodec.java` |
 | 绘制点不能撤销或重做 | `RouteCreateViewModel.java` | `RouteCreateActivity.java`、`RouteEditUtils.java` |
 | POI 搜索无结果 | `RouteCreateActivity.java` 的 `initSearch/requestPoiSearch` | `activity_route_create.xml`、`CreatePanel.kt` |
@@ -715,16 +717,16 @@ Release 开启 R8 压缩和资源收缩，Debug 只有在两个本地测试模�
 | 暂停后仍占用定位或位置持续注入 | `RouteRunViewModel.java`、`RouteRunActivity.java:onDestroy` | `ServiceGo.java` |
 | 完成后没有提示 | `RouteRunViewModel.java` 的完成事件 | `RouteRunActivity.java` 的完成 observer、`SimulationPrefsStore.java` |
 | 悬浮窗不出现 | `RouteRunActivity.java` 的 `maybeShowFloatingWindow` | `SimulationPrefsStore.java`、`AndroidManifest.xml`、`GoUtils.java` |
-| 实时编辑后路线丢失 | `RouteRunActivity.java` 的 live edit 方法 | `RouteRunViewModel.persistRouteEdits`、`FileRouteRepository.java` |
+| 实时编辑后路线丢失 | `RouteRunActivity.java` 的 live edit 方法 | `RouteRunViewModel.replaceSelectedRoute`、`FileRouteRepository.java` |
 | 绘制页共享上传失败 | `ShareApiClient.java` | `ShareModule.java`、`RouteCreateActivity.java` |
 | 运行页共享路线列表不可用 | `RouteRunActivity.loadSharedRoutes` | `RunPanel.kt` 回调绑定、Manifest 与 Intent extra 调用方 |
 | 隐私路线地图被遮罩 | `RouteShareInfo.java` | `RouteRunActivity.java`、`RunPanel.kt` |
 | NFC 模拟没有跳转 | `AndroidNfcPayloadDispatcher.java` | `SendNfcPayloadUseCase.java`、`RouteRunActivity.java` |
 | NFC 标签没有自动读取 | `AndroidNfcPayloadReader.java`、`ReadNfcPayloadUseCase.java` | `AndroidManifest.xml`、全仓库调用检索 |
-| 更新检查异常 | `HomeActivity.kt` | `GiteeReleaseChecker.java`、`UpdateCheckPolicy.java`、`update.json` |
+| 更新检查异常 | `MainActivity.kt` | `GiteeReleaseChecker.java`、`UpdateCheckPolicy.java`、`update.json` |
 | Release 构建失败 | `app/build.gradle` | `local.properties.example`、`signing.properties.example`、Gradle Wrapper |
 | 神秘功能不自动切线或 OCR 识别异常 | 参数弹窗“运行诊断”面板、XLog `[Mystery]` 日志、`MysteryScreenMonitorService.java` | `CheckpointTextParser.java`、`MysteryAutoSwitchStateMachine.java`、`MysteryRuntimeController.java` |
-| 设置页导出/导入失败或导入后未刷新 | `SettingsActivity.kt`、`SettingsScreen.kt`、`BackupCoordinator.java` | `BackupService.java`、`BackupEnvelopeCodec.java`、`BackupSettingsStores.java`、`FileRouteRepository.java` |
+| 设置页导出/导入失败或导入后未刷新 | `MainActivity.kt`、`SettingsScreen.kt`、`BackupCoordinator.java` | `BackupService.java`、`BackupEnvelopeCodec.java`、`BackupSettingsStores.java`、`FileRouteRepository.java` |
 
 ## 9. 调研结论边界
 

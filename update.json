@@ -1,6 +1,6 @@
 {
-  "version": "v3.1.0",
-  "name": "不跑 v3.1.0",
-  "body": "新增设置页配置与路线一键导出/导入（支持 SAF 与导入前全量预检）；路线模拟参数新增“神秘功能”（低功耗离线 OCR 自动平滑切线与回切，支持双端去噪归一化完全匹配与运行诊断面板）；补充文档与构建验证流程。",
-  "download_url": "https://github.com/Xk233a/bupao/releases/latest/download/PaDouBuPao_arm64-v8a_release.apk"
+  "version": "v3.2.0",
+  "name": "不跑 v3.2.0",
+  "body": "Mochi Compose 全界面改造。备份支持失败回滚与中断恢复，编辑草稿随页面重建保留，损坏文件不再阻断路线列表。模拟支持分别暂停和结束，优化完成提醒与版本检查。",
+  "download_url": "https://github.com/Xk233a/bupao/releases/download/v3.2.0/bupao_arm64_v8a_v3.2.0.apk"
 }
