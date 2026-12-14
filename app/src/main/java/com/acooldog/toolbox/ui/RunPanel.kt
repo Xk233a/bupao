@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -47,9 +46,8 @@ import ui.feice.mochi.basic.MochiSwitch
 import ui.feice.mochi.basic.MochiTextField
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.icons.MochiIonicon
-import ui.feice.mochi.shape.G2PillShape
+import androidx.compose.ui.platform.LocalConfiguration
 import ui.feice.mochi.list.MochiListCard
-import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.theme.MochiTheme
 
 object RunPanelBinding {
@@ -111,7 +109,9 @@ fun RunPanel(state: RunPanelState) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(16.dp)
+            .heightIn(max = (LocalConfiguration.current.screenHeightDp * .68f).dp)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
         Row(
             modifier = Modifier
@@ -138,12 +138,11 @@ fun RunPanel(state: RunPanelState) {
                 .clickable { state.onCollapseToggle?.run() },
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Spacer(Modifier.weight(1f))
-            Box(
-                Modifier
-                    .size(width = 48.dp, height = 4.dp)
-                    .background(colors.onSurfaceVariant.copy(alpha = 0.4f), G2PillShape)
-            )
+            Text(state.routeLabel, style = textStyles.titleMedium, color = colors.onSurface,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            MochiIconButton(onClick = { state.onSettings?.run() }, style = MochiButtonStyle.Tonal) {
+                MochiIonicon("options", contentDescription = stringResource(R.string.route_params_button), tint = colors.primary)
+            }
             MochiIconButton(
                 onClick = { state.onCollapseToggle?.run() },
                 style = MochiButtonStyle.Text,
@@ -155,17 +154,7 @@ fun RunPanel(state: RunPanelState) {
                     tint = colors.onSurfaceVariant,
                 )
             }
-            Spacer(Modifier.weight(1f))
         }
-
-        Text(
-            text = state.routeLabel,
-            style = textStyles.titleMedium,
-            color = colors.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth()
-        )
 
         if (state.inTransition) {
             Text(
@@ -200,83 +189,38 @@ fun RunPanel(state: RunPanelState) {
                 .padding(top = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (state.mode == 0) {
-                Text(
-                    text = stringResource(R.string.route_speed_label),
-                    style = textStyles.footnote,
-                    color = colors.onSurfaceVariant
-                )
+            val speed = state.mode == 0
+            Column(Modifier.weight(1.3f)) {
+                Text(stringResource(if (speed) R.string.route_speed_label else R.string.route_cadence_label) +
+                    " · " + stringResource(if (speed) R.string.route_speed_unit else R.string.route_cadence_unit),
+                    style = textStyles.footnote, color = colors.onSurfaceVariant)
                 MochiTextField(
-                    value = state.speedText,
+                    value = if (speed) state.speedText else state.cadenceText,
                     onValueChange = {
-                        state.speedText = it
-                        state.onSpeedChange?.onValue(it)
+                        if (speed) {
+                            state.speedText = it
+                            state.onSpeedChange?.onValue(it)
+                        } else {
+                            state.cadenceText = it
+                            state.onCadenceChange?.onValue(it)
+                        }
                     },
-                    clearButton = false,
-                    textStyle = textStyles.subhead,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier
-                        .padding(start = 4.dp)
-                        .width(84.dp)
-                )
-                Text(
-                    text = stringResource(R.string.route_speed_unit),
-                    style = textStyles.footnote,
-                    color = colors.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 4.dp)
-                )
-            } else {
-                Text(
-                    text = stringResource(R.string.route_cadence_label),
-                    style = textStyles.footnote,
-                    color = colors.onSurfaceVariant
-                )
-                MochiTextField(
-                    value = state.cadenceText,
-                    onValueChange = {
-                        state.cadenceText = it
-                        state.onCadenceChange?.onValue(it)
-                    },
-                    clearButton = false,
-                    textStyle = textStyles.subhead,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier
-                        .padding(start = 4.dp)
-                        .width(84.dp)
-                )
-                Text(
-                    text = stringResource(R.string.route_cadence_unit),
-                    style = textStyles.footnote,
-                    color = colors.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 4.dp)
+                    clearButton = false, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
-            Spacer(Modifier.weight(1f))
-            Text(
-                text = stringResource(R.string.route_loop_label),
-                style = textStyles.footnote,
-                color = colors.onSurfaceVariant
-            )
-            MochiTextField(
-                value = state.loopText,
-                onValueChange = {
-                    state.loopText = it
-                    state.onLoopChange?.onValue(it)
-                },
-                clearButton = false,
-                textStyle = textStyles.subhead,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier
-                    .padding(start = 4.dp)
-                    .width(64.dp)
-            )
-            MochiButton(
-                onClick = { state.onSettings?.run() },
-                style = MochiButtonStyle.Tonal,
-                minHeight = 36.dp,
-                modifier = Modifier.padding(start = 8.dp)
-            ) {
-                Text(stringResource(R.string.route_params_button), style = textStyles.subhead)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.route_loop_label), style = textStyles.footnote, color = colors.onSurfaceVariant)
+                MochiTextField(
+                    value = state.loopText,
+                    onValueChange = {
+                        state.loopText = it
+                        state.onLoopChange?.onValue(it)
+                    },
+                    clearButton = false, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
 
@@ -404,81 +348,18 @@ fun RunPanel(state: RunPanelState) {
         ),
     )
 
-    MochiDialog(
-        visible = state.pickerVisible,
-        onDismissRequest = { state.pickerVisible = false },
-        title = stringResource(
-            if (state.pickerSwitchMode) R.string.route_switch_pick_title else R.string.route_pick_title
-        ),
-        message = if (state.pickerSwitchMode) stringResource(R.string.route_switch_pick_summary) else null,
-        dismissOnOutsideTap = true,
-        actions = persistentListOf(
-            MochiDialogAction(
-                label = stringResource(R.string.route_share_cancel),
-                role = MochiDialogActionRole.Cancel,
-                onClick = { state.pickerVisible = false },
-            ),
-        ),
-    ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(max = 360.dp)
-                .verticalScroll(rememberScrollState())
-        ) {
-            if (state.pickerSwitchMode) {
-                state.pickerRoutes.forEach { route ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = route.label,
-                            style = textStyles.subhead,
-                            color = colors.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        MochiButton(
-                            onClick = {
-                                state.pickerVisible = false
-                                state.onSwitchRoute?.onValue(route.id)
-                            },
-                            style = MochiButtonStyle.Text,
-                            minHeight = 32.dp,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        ) {
-                            Text(stringResource(R.string.route_switch_action), style = textStyles.footnote)
-                        }
-                        MochiButton(
-                            onClick = {
-                                state.pickerVisible = false
-                                state.onEnqueueRoute?.onValue(route.id)
-                            },
-                            style = MochiButtonStyle.Text,
-                            minHeight = 32.dp,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        ) {
-                            Text(stringResource(R.string.route_enqueue_action), style = textStyles.footnote)
-                        }
-                    }
-                }
-            } else {
-                MochiListCard(modifier = Modifier.fillMaxWidth()) {
-                    state.pickerRoutes.forEach { route ->
-                        MochiListRow(
-                            title = route.label,
-                            onClick = {
-                                state.pickerVisible = false
-                                state.onPickRoute?.onValue(route.id)
-                            },
-                        )
-                    }
-                }
-            }
-        }
+    if (state.pickerVisible) {
+        val switching = state.pickerSwitchMode
+        val routes = state.pickerRoutes
+        ChoiceSheet(
+            title = stringResource(if (switching) R.string.route_switch_pick_title else R.string.route_pick_title),
+            description = if (switching) stringResource(R.string.route_switch_pick_summary) else null,
+            labels = remember(routes) { routes.map { it.label } },
+            action = if (switching) stringResource(R.string.route_switch_action) else null,
+            secondary = if (switching) stringResource(R.string.route_enqueue_action) else null,
+            onSecondary = { state.onEnqueueRoute?.onValue(routes[it].id) },
+            onSelect = { (if (switching) state.onSwitchRoute else state.onPickRoute)?.onValue(routes[it].id) },
+            close = { state.pickerVisible = false },
+        )
     }
 }

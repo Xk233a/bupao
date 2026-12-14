@@ -58,6 +58,7 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.ActionBar;
 import androidx.appcompat.app.AlertDialog;
+import com.acooldog.toolbox.ui.FloatingRouteWindow;
 import androidx.compose.ui.platform.ComposeView;
 import androidx.core.content.ContextCompat;
 import androidx.lifecycle.Lifecycle;
@@ -220,14 +221,10 @@ public class RouteRunActivity extends BaseActivity {
     private String selectedRouteIdForEditState;
     private RouteDefinition originalEditableRouteDefinition;
     private WindowManager floatingWindowManager;
-    private FrameLayout floatingWindowRoot;
+    private ComposeView floatingWindowRoot;
+    private FloatingRouteWindow floatingUi;
     private MapView floatingWindowMapView;
     private BaiduMap floatingWindowBaiduMap;
-    private TextView floatingWindowTitleView;
-    private View floatingWindowHandle;
-    private View floatingWindowResizeHandle;
-    private TextView floatingWindowPauseButton;
-    private TextView floatingWindowResumeButton;
     private WindowManager.LayoutParams floatingWindowLayoutParams;
     private Marker floatingWindowMarker;
     private boolean floatingWindowVisible;
@@ -3338,6 +3335,7 @@ public class RouteRunActivity extends BaseActivity {
         try {
             if (floatingWindowRoot != null && floatingWindowRoot.getParent() == null) {
                 floatingWindowManager.addView(floatingWindowRoot, floatingWindowLayoutParams);
+                floatingUi.setVisible(true);
                 floatingWindowMapView.onResume();
             } else if (floatingWindowRoot != null) {
                 floatingWindowManager.updateViewLayout(floatingWindowRoot, floatingWindowLayoutParams);
@@ -3365,6 +3363,7 @@ public class RouteRunActivity extends BaseActivity {
             if (floatingWindowMapView != null) {
                 floatingWindowMapView.onPause();
             }
+            floatingUi.setVisible(false);
             floatingWindowManager.removeViewImmediate(floatingWindowRoot);
         } catch (Exception ignored) {
         }
@@ -3379,126 +3378,18 @@ public class RouteRunActivity extends BaseActivity {
         floatingWindowRoot = null;
         floatingWindowBaiduMap = null;
         floatingWindowMapView = null;
-        floatingWindowTitleView = null;
-        floatingWindowPauseButton = null;
-        floatingWindowResumeButton = null;
-        floatingWindowResizeHandle = null;
-        floatingWindowHandle = null;
+        if (floatingUi != null) floatingUi.destroy();
+        floatingUi = null;
         floatingWindowMarker = null;
         floatingWindowLayoutParams = null;
     }
 
     private void ensureFloatingWindowView() {
-        if (floatingWindowRoot != null
-                && floatingWindowMapView != null
-                && floatingWindowTitleView != null
-                && floatingWindowHandle != null
-                && floatingWindowPauseButton != null
-                && floatingWindowResumeButton != null
-                && floatingWindowResizeHandle != null
-                && floatingWindowLayoutParams != null) {
-            return;
-        }
+        if (floatingUi != null) return;
         floatingWindowManager = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
-        FrameLayout root = new FrameLayout(this);
-        root.setFocusable(false);
-
-        GradientDrawable background = new GradientDrawable();
-        background.setColor(Color.parseColor("#F7F9FC"));
-        background.setCornerRadius(dp(18f));
-        background.setStroke(Math.max(1, Math.round(dp(1f))), Color.parseColor("#D0D7E2"));
-        root.setBackground(background);
-        root.setPadding(Math.round(dp(12f)), Math.round(dp(12f)), Math.round(dp(12f)), Math.round(dp(12f)));
-        root.setElevation(dp(8f));
-
-        LinearLayout container = new LinearLayout(this);
-        container.setOrientation(LinearLayout.VERTICAL);
-        root.addView(container, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
-        ));
-
-        TextView titleView = new TextView(this);
-        titleView.setTextColor(Color.parseColor("#111111"));
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-        titleView.setText(routeTitleForFloatingWindow(viewModel.getSelectedRoute().getValue()));
-        container.addView(titleView, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-        ));
-
         MapView mapView = new MapView(this);
         mapView.showZoomControls(false);
         mapView.showScaleControl(false);
-        LinearLayout.LayoutParams mapParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                0,
-                1f
-        );
-        mapParams.topMargin = Math.round(dp(10f));
-        container.addView(mapView, mapParams);
-
-        LinearLayout controlRow = new LinearLayout(this);
-        controlRow.setGravity(Gravity.CENTER);
-        controlRow.setOrientation(LinearLayout.HORIZONTAL);
-        controlRow.setPadding(0, Math.round(dp(8f)), 0, 0);
-        TextView pauseButton = buildFloatingControlButton(
-                getString(R.string.route_floating_window_pause),
-                Color.parseColor("#1565C0")
-        );
-        TextView resumeButton = buildFloatingControlButton(
-                getString(R.string.route_floating_window_resume),
-                Color.parseColor("#2E7D32")
-        );
-        controlRow.addView(pauseButton);
-        LinearLayout.LayoutParams resumeParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-        );
-        resumeParams.leftMargin = Math.round(dp(8f));
-        controlRow.addView(resumeButton, resumeParams);
-        container.addView(controlRow, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-        ));
-
-        LinearLayout handle = new LinearLayout(this);
-        handle.setGravity(Gravity.CENTER_VERTICAL);
-        handle.setOrientation(LinearLayout.HORIZONTAL);
-        handle.setPadding(0, Math.round(dp(10f)), 0, 0);
-        LinearLayout resizeHandle = new LinearLayout(this);
-        resizeHandle.setGravity(Gravity.CENTER);
-        View resizeBar = new View(this);
-        GradientDrawable resizeDrawable = new GradientDrawable();
-        resizeDrawable.setColor(Color.parseColor("#6B7280"));
-        resizeDrawable.setCornerRadius(dp(4f));
-        resizeBar.setBackground(resizeDrawable);
-        resizeHandle.addView(resizeBar, new LinearLayout.LayoutParams(
-                Math.round(dp(28f)),
-                Math.round(dp(6f))
-        ));
-        handle.addView(resizeHandle, new LinearLayout.LayoutParams(
-                Math.round(dp(48f)),
-                Math.round(dp(28f))
-        ));
-        View handleBar = new View(this);
-        GradientDrawable handleDrawable = new GradientDrawable();
-        handleDrawable.setColor(Color.parseColor("#B8C3D8"));
-        handleDrawable.setCornerRadius(dp(4f));
-        handleBar.setBackground(handleDrawable);
-        LinearLayout.LayoutParams handleBarParams = new LinearLayout.LayoutParams(
-                0,
-                Math.round(dp(6f)),
-                1f
-        );
-        handleBarParams.leftMargin = Math.round(dp(8f));
-        handleBarParams.rightMargin = Math.round(dp(8f));
-        handle.addView(handleBar, handleBarParams);
-        container.addView(handle, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-        ));
-
         BaiduMap overlayMap = mapView.getMap();
         overlayMap.setMapType(BaiduMap.MAP_TYPE_NORMAL);
         overlayMap.setMyLocationEnabled(false);
@@ -3519,79 +3410,20 @@ public class RouteRunActivity extends BaseActivity {
             return true;
         });
         mapView.setOnClickListener(v -> bringRouteRunToFrontForCompletion());
-        pauseButton.setOnClickListener(v -> pauseSimulationFromFloatingWindow());
-        resumeButton.setOnClickListener(v -> resumeSimulationFromFloatingWindow());
-        resizeHandle.setOnTouchListener(this::handleFloatingWindowResize);
-        handle.setOnTouchListener(this::handleFloatingWindowDrag);
-
+        floatingUi = new FloatingRouteWindow(this, mapView,
+                this::handleFloatingWindowDrag, this::handleFloatingWindowResize,
+                this::pauseSimulationFromFloatingWindow, this::resumeSimulationFromFloatingWindow);
         floatingWindowLayoutParams = buildFloatingWindowLayoutParams();
-        floatingWindowRoot = root;
+        floatingWindowRoot = floatingUi.getRoot();
         floatingWindowMapView = mapView;
         floatingWindowBaiduMap = overlayMap;
-        floatingWindowTitleView = titleView;
-        floatingWindowPauseButton = pauseButton;
-        floatingWindowResumeButton = resumeButton;
-        floatingWindowResizeHandle = resizeHandle;
-        floatingWindowHandle = handle;
-        applyFloatingWindowButtonSize();
         updateFloatingWindowControlsState();
     }
 
-    private TextView buildFloatingControlButton(@NonNull String text, int backgroundColor) {
-        TextView button = new TextView(this);
-        button.setText(text);
-        button.setTextColor(Color.WHITE);
-        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-        button.setGravity(Gravity.CENTER);
-        GradientDrawable drawable = new GradientDrawable();
-        drawable.setColor(backgroundColor);
-        drawable.setCornerRadius(dp(8f));
-        button.setBackground(drawable);
-        return button;
-    }
-
-    private void applyFloatingWindowButtonSize() {
-        int desiredButtonWidth = Math.round(dp(prefsStore.getRouteFloatingWindowButtonSizeDp()));
-        int buttonWidth = desiredButtonWidth;
-        if (floatingWindowLayoutParams != null) {
-            int maxButtonWidth = Math.max(
-                    Math.round(dp(32f)),
-                    (floatingWindowLayoutParams.width - Math.round(dp(48f))) / 2
-            );
-            buttonWidth = Math.min(desiredButtonWidth, maxButtonWidth);
-        }
-        int buttonHeight = Math.round(dp(Math.max(30f, prefsStore.getRouteFloatingWindowButtonSizeDp() * 0.62f)));
-        updateFloatingControlButtonSize(floatingWindowPauseButton, buttonWidth, buttonHeight);
-        updateFloatingControlButtonSize(floatingWindowResumeButton, buttonWidth, buttonHeight);
-    }
-
-    private void updateFloatingControlButtonSize(@Nullable TextView button, int width, int height) {
-        if (button == null) {
-            return;
-        }
-        ViewGroup.LayoutParams params = button.getLayoutParams();
-        if (params == null) {
-            params = new LinearLayout.LayoutParams(width, height);
-        }
-        params.width = width;
-        params.height = height;
-        button.setLayoutParams(params);
-        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, width >= Math.round(dp(50f)) ? 13f : 12f);
-    }
-
     private void updateFloatingWindowControlsState() {
-        boolean running = Boolean.TRUE.equals(viewModel.isRunning().getValue());
-        boolean resumable = viewModel.hasResumableSimulationForSelectedRoute();
-        setFloatingControlEnabled(floatingWindowPauseButton, running);
-        setFloatingControlEnabled(floatingWindowResumeButton, !running && resumable);
-    }
-
-    private void setFloatingControlEnabled(@Nullable TextView button, boolean enabled) {
-        if (button == null) {
-            return;
-        }
-        button.setEnabled(enabled);
-        button.setAlpha(enabled ? 1f : 0.42f);
+        if (floatingUi == null) return;
+        floatingUi.setRunning(Boolean.TRUE.equals(viewModel.isRunning().getValue()));
+        floatingUi.setResumable(viewModel.hasResumableSimulationForSelectedRoute());
     }
 
     private WindowManager.LayoutParams buildFloatingWindowLayoutParams() {
@@ -3613,10 +3445,10 @@ public class RouteRunActivity extends BaseActivity {
     }
 
     private void refreshFloatingWindowSizeFromPrefs() {
-        applyFloatingWindowButtonSize();
         if (floatingWindowLayoutParams == null) {
             return;
         }
+        floatingUi.setButtonSize(Math.round(prefsStore.getRouteFloatingWindowButtonSizeDp()));
         updateFloatingWindowLayoutForScale(prefsStore.getRouteFloatingWindowScale(), false);
     }
 
@@ -3631,7 +3463,6 @@ public class RouteRunActivity extends BaseActivity {
         floatingWindowLayoutParams.width = width;
         floatingWindowLayoutParams.height = height;
         floatingWindowLayoutParams.x = Math.max(0, Math.min(floatingWindowLayoutParams.x, displayWidth - width));
-        applyFloatingWindowButtonSize();
         if (updateWindow && floatingWindowRoot != null && floatingWindowRoot.getParent() != null && floatingWindowManager != null) {
             try {
                 floatingWindowManager.updateViewLayout(floatingWindowRoot, floatingWindowLayoutParams);
@@ -3642,8 +3473,8 @@ public class RouteRunActivity extends BaseActivity {
     }
 
     private void updateFloatingWindowRoute(@Nullable RouteDefinition routeDefinition) {
-        if (floatingWindowTitleView != null) {
-            floatingWindowTitleView.setText(routeTitleForFloatingWindow(routeDefinition));
+        if (floatingUi != null) {
+            floatingUi.setTitle(routeTitleForFloatingWindow(routeDefinition));
         }
         if (floatingWindowBaiduMap == null) {
             return;

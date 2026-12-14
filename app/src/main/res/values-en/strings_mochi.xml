@@ -1,0 +1,13 @@
+<resources>
+    <string name="tab_home">Home</string>
+    <string name="tab_routes">Routes</string>
+    <string name="recent_routes">Recently edited</string>
+    <string name="all_routes">View all</string>
+    <string name="tag_private">Private</string>
+    <string name="tag_downloaded">Downloaded</string>
+    <string name="tag_shared">Shared</string>
+    <string name="tag_local">Local</string>
+    <string name="route_meta_format">%1$s · %2$d points · %3$s</string>
+    <string name="overlay_resize">Resize window</string>
+    <string name="overlay_drag">Move window</string>
+</resources>

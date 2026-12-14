@@ -1,0 +1,13 @@
+<resources>
+    <string name="tab_home">首页</string>
+    <string name="tab_routes">路线库</string>
+    <string name="recent_routes">最近修改</string>
+    <string name="all_routes">查看全部</string>
+    <string name="tag_private">隐私路线</string>
+    <string name="tag_downloaded">共享下载</string>
+    <string name="tag_shared">已共享</string>
+    <string name="tag_local">本地路线</string>
+    <string name="route_meta_format">%1$s · %2$d 点 · %3$s</string>
+    <string name="overlay_resize">缩放悬浮窗</string>
+    <string name="overlay_drag">拖动悬浮窗</string>
+</resources>

@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -73,7 +73,8 @@ private fun CreateTopPanel(state: CreatePanelState) {
             .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
         Column(
-            modifier = Modifier.padding(8.dp),
+            modifier = Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * .46f).dp)
+                .verticalScroll(rememberScrollState()).padding(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             MochiSearchBar(
@@ -107,6 +108,7 @@ private fun CreateTopPanel(state: CreatePanelState) {
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 MochiSegmentedControl(
+                    modifier = Modifier.weight(1f),
                     selectedIndex = state.mapType,
                     onSelect = {
                         state.mapType = it
@@ -117,7 +119,7 @@ private fun CreateTopPanel(state: CreatePanelState) {
                         stringResource(R.string.map_pic_sate),
                     ),
                 )
-                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.width(8.dp))
                 MochiIconButton(
                     onClick = { state.onLocate?.run() },
                     style = MochiButtonStyle.Tonal,
@@ -160,7 +162,9 @@ private fun CreateBottomPanel(state: CreatePanelState) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(16.dp)
+            .heightIn(max = (LocalConfiguration.current.screenHeightDp * .40f).dp)
+            .verticalScroll(rememberScrollState())
+            .padding(12.dp)
     ) {
         if (state.closeVisible) {
             MochiButton(
@@ -199,34 +203,32 @@ private fun CreateBottomPanel(state: CreatePanelState) {
                     tint = colors.primary,
                 )
             }
-            MochiButton(
-                onClick = { state.onRecord?.run() },
-                enabled = state.recordEnabled,
-                style = MochiButtonStyle.Tonal,
-                minHeight = 36.dp,
-                modifier = Modifier.padding(start = 4.dp),
-            ) {
-                Text(stringResource(state.recordLabelRes), style = textStyles.subhead)
-            }
         }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 10.dp)
         ) {
-            MochiButton(
+            if (state.recordMode) {
+                MochiButton(onClick = { state.onRecord?.run() }, enabled = state.recordEnabled,
+                    style = MochiButtonStyle.Filled, modifier = Modifier.weight(1f)) {
+                    Text(stringResource(state.recordLabelRes))
+                }
+                Spacer(Modifier.width(8.dp))
+            }
+            MochiIconButton(
                 onClick = { state.onClear?.run() },
                 enabled = state.clearEnabled,
                 style = MochiButtonStyle.Tonal,
-                modifier = Modifier.weight(1f)
+                size = 44.dp,
             ) {
-                Text(stringResource(R.string.route_clear_button))
+                MochiIonicon("trash", contentDescription = stringResource(R.string.route_clear_button), tint = colors.error)
             }
             Spacer(Modifier.width(8.dp))
             MochiButton(
                 onClick = { state.onSave?.run() },
                 enabled = state.saveEnabled,
-                style = MochiButtonStyle.Filled,
+                style = if (state.recordMode) MochiButtonStyle.Tonal else MochiButtonStyle.Filled,
                 modifier = Modifier.weight(1f)
             ) {
                 Text(stringResource(R.string.route_save_button))
@@ -242,13 +244,12 @@ private fun CreateToolbox(state: CreatePanelState) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (state.toolboxVisible) {
             MochiListCard(
-                modifier = Modifier.width(104.dp),
+                modifier = Modifier.width(120.dp),
                 showDividers = false,
             ) {
                 Column(
                     modifier = Modifier
                         .padding(8.dp)
-                        .fillMaxHeight()
                         .heightIn(max = 300.dp)
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -277,7 +278,7 @@ private fun CreateToolbox(state: CreatePanelState) {
             size = 36.dp,
         ) {
             MochiIonicon(
-                if (state.toolboxCollapsed) "chevron-forward" else "chevron-back",
+                if (state.toolboxCollapsed) "construct" else "chevron-back",
                 contentDescription = stringResource(R.string.route_tool_toggle),
                 tint = colors.primary,
             )
@@ -291,7 +292,7 @@ private fun ToolButton(labelRes: Int, enabled: Boolean, onClick: Runnable?, acti
         onClick = { onClick?.run() },
         enabled = enabled,
         style = if (active) MochiButtonStyle.Filled else MochiButtonStyle.Text,
-        minHeight = 34.dp,
+        minHeight = 40.dp,
         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
