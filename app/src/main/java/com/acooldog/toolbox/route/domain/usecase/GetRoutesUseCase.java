@@ -13,6 +13,12 @@ public final class GetRoutesUseCase {
         this.routeRepository = routeRepository;
     }
 
+    public RouteDefinition get(String id) throws IOException { return routeRepository.getRoute(id); }
+
+    public List<RouteDefinition> scan(List<String> skipped) throws IOException {
+        return routeRepository.scanRoutes(skipped);
+    }
+
     public List<RouteDefinition> execute() throws IOException {
         return routeRepository.getRoutes();
     }

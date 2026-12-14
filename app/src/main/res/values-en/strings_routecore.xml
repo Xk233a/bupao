@@ -22,4 +22,5 @@
     <string name="home_location_needed">Location permission needed</string>
     <string name="home_location_detail">Allow precise location to continue setup.</string>
     <string name="home_permission_action">Allow</string>
+    <string name="route_skipped">Skipped unreadable routes. Original files were kept.</string>
 </resources>

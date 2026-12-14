@@ -5,7 +5,7 @@ import com.acooldog.toolbox.route.data.FileRouteRepository;
 
 import java.io.IOException;
 import java.util.List;
-import java.util.Map;
+
 
 /**
  * Adapter exposing the single legal route repository as raw text for the backup
@@ -29,8 +29,15 @@ public final class RepositoryRouteTextStore implements RouteTextStore {
     }
 
     @Override
-    public Map<String, String> readAllRouteTexts() throws IOException {
-        return repository.readAllRouteTexts();
+    public String readRouteText(String id) throws IOException { return repository.readRouteText(id); }
+
+    @Override public Object lock() { return repository; }
+    @Override public void begin(List<String> ids, String settings) throws IOException {
+        repository.beginImport(ids, settings);
+    }
+    @Override public void commit() throws IOException { repository.commitImport(); }
+    @Override public void recover(SettingsRestore restore) throws IOException {
+        repository.recoverImport(restore);
     }
 
     @Override

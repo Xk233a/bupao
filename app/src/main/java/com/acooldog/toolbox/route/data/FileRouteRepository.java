@@ -8,6 +8,7 @@ import com.acooldog.toolbox.route.domain.model.RouteShareInfo;
 import com.acooldog.toolbox.route.domain.repository.RouteFileId;
 import com.acooldog.toolbox.route.domain.repository.RouteRepository;
 
+import com.acooldog.toolbox.backup.domain.RouteTextStore;
 import org.json.JSONException;
 
 import java.io.ByteArrayOutputStream;
@@ -29,6 +30,83 @@ import java.util.List;
 public final class FileRouteRepository implements RouteRepository {
     static final int MAX_ROUTE_BYTES = 8 * 1024 * 1024;
     private final File routeDirectory;
+    private final File journal;
+    private RouteTextStore.SettingsRestore recovery;
+    private boolean importing;
+
+    public void setRecovery(RouteTextStore.SettingsRestore restore) { recovery = restore; }
+
+    private void checkRecovery() throws IOException {
+        if (!importing && journal.exists()) {
+            if (recovery == null) throw new IOException("Pending backup recovery");
+            recoverImport(recovery);
+        }
+    }
+
+    // Publish the undo log before changing any route. Only retire it after both
+    // preference commits. Recovery can safely be repeated after another interruption.
+    public synchronized void beginImport(List<String> ids, String settings) throws IOException {
+        ensureDirectory();
+        if (importing) throw new IOException("Import already active");
+        File stage = Files.createTempDirectory(routeDirectory.toPath(), ".stage-").toFile();
+        try {
+            for (String id : ids) {
+                File source = resolveRouteFile(id);
+                File copy = new File(stage, id);
+                if (source.exists()) {
+                    String text = readRouteText(id);
+                    validateRouteText(id, text);
+                    writeBytes(copy, checkedRouteBytes(text));
+                } else {
+                    Files.createFile(copy.toPath()); // empty sentinel for a new file
+                }
+            }
+            writeBytes(new File(stage, "settings"), settings.getBytes(StandardCharsets.UTF_8));
+            Files.move(stage.toPath(), journal.toPath(), StandardCopyOption.ATOMIC_MOVE);
+            importing = true;
+        } finally {
+            discard(stage);
+        }
+    }
+
+    public synchronized void commitImport() throws IOException {
+        File done = new File(routeDirectory, ".done-" + UUID.randomUUID());
+        try {
+            Files.move(journal.toPath(), done.toPath(), StandardCopyOption.ATOMIC_MOVE);
+        } finally {
+            importing = false;
+        }
+        discard(done);
+    }
+
+    private static void discard(File dir) {
+        File[] files = dir.listFiles();
+        if (files == null) return;
+        for (File file : files) file.delete();
+        dir.delete();
+    }
+
+    public synchronized void recoverImport(RouteTextStore.SettingsRestore restore) throws IOException {
+        if (!journal.exists()) return;
+        importing = true;
+        try {
+            File[] entries = journal.listFiles();
+            if (entries == null) throw new IOException("Cannot read backup journal");
+            for (File entry : entries) {
+                if (!entry.getName().endsWith(".json")) continue;
+                File target = resolveRouteFile(entry.getName());
+                if (entry.length() == 0) Files.deleteIfExists(target.toPath());
+                else try (FileInputStream input = new FileInputStream(entry)) {
+                    writeBytes(target, checkedRouteBytes(readText(input)));
+                }
+            }
+            restore.apply(new String(Files.readAllBytes(new File(journal, "settings").toPath()), StandardCharsets.UTF_8));
+            commitImport();
+        } finally {
+            importing = false;
+        }
+    }
+
     private final RouteJsonCodec routeJsonCodec;
 
     public FileRouteRepository(Context context) {
@@ -37,6 +115,7 @@ public final class FileRouteRepository implements RouteRepository {
 
     FileRouteRepository(File directory) {
         routeDirectory = directory;
+        journal = new File(directory, ".restore-pending");
         routeJsonCodec = new RouteJsonCodec();
     }
 
@@ -47,6 +126,10 @@ public final class FileRouteRepository implements RouteRepository {
 
     @Override
     public synchronized List<RouteDefinition> getRoutes() throws IOException {
+        return scanRoutes(new ArrayList<>());
+    }
+
+    @Override public synchronized List<RouteDefinition> scanRoutes(List<String> skipped) throws IOException {
         ensureDirectory();
         File[] files = routeDirectory.listFiles((dir, name) -> name.endsWith(".route.json") || name.endsWith(".json"));
         if (files == null) {
@@ -55,7 +138,13 @@ public final class FileRouteRepository implements RouteRepository {
         Arrays.sort(files, Comparator.comparingLong(File::lastModified).reversed());
         List<RouteDefinition> routes = new ArrayList<>();
         for (File file : files) {
-            routes.add(readRoute(resolveRouteFile(file.getName())));
+            try {
+                RouteDefinition route = readRoute(resolveRouteFile(file.getName()));
+                if (!route.hasEnoughPoints()) throw new IOException("Incomplete route");
+                routes.add(route);
+            } catch (IOException | IllegalArgumentException failure) {
+                skipped.add(file.getName());
+            }
         }
         return routes;
     }
@@ -159,6 +248,7 @@ public final class FileRouteRepository implements RouteRepository {
     }
 
     public synchronized List<String> listRouteIds() throws IOException {
+        checkRecovery();
         List<String> ids = new ArrayList<>();
         if (!routeDirectory.exists()) {
             return ids;
@@ -218,7 +308,7 @@ public final class FileRouteRepository implements RouteRepository {
         return routeFile;
     }
 
-    private String readRouteText(String routeId) throws IOException {
+    public synchronized String readRouteText(String routeId) throws IOException {
         File routeFile = resolveRouteFile(routeId);
         try (FileInputStream inputStream = new FileInputStream(routeFile)) {
             return readText(inputStream);
@@ -293,6 +383,7 @@ public final class FileRouteRepository implements RouteRepository {
     }
 
     private File resolveRouteFile(String routeId) throws IOException {
+        checkRecovery();
         if (routeId == null || routeId.isEmpty() || routeId.contains("/")
                 || routeId.contains("\\") || !routeId.endsWith(".json")) {
             throw new IOException("Invalid route ID");
@@ -305,6 +396,7 @@ public final class FileRouteRepository implements RouteRepository {
     }
 
     private void ensureDirectory() throws IOException {
+        checkRecovery();
         if (!routeDirectory.exists() && !routeDirectory.mkdirs()) {
             throw new IOException("Unable to create route directory");
         }

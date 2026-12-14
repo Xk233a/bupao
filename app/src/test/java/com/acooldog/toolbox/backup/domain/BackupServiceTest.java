@@ -36,6 +36,19 @@ public class BackupServiceTest {
         service = new BackupService(routeStore, Arrays.asList(simulationStore, defaultStore));
     }
 
+    @Test public void failedBatchRestoresOriginal() throws Exception {
+        routeStore.routes.put("a.route.json", "old");
+        routeStore.failSecond = true;
+        assertThrows(IOException.class, () -> service.apply(service.parse(envelope(ROUTE_A, ROUTE_B))));
+        assertEquals(java.util.Collections.singletonMap("a.route.json", "old"), routeStore.routes);
+    }
+
+    @Test public void encodedBytesRespectLimit() throws Exception {
+        routeStore.routes.put("a.route.json", "中文");
+        int size = service.export().getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+        assertThrows(IOException.class, () -> service.exportTo(new java.io.ByteArrayOutputStream(), size - 1));
+    }
+
     @Test public void exportContainsAllRoutesAndSettings() throws Exception {
         routeStore.routes.put("a.route.json", ROUTE_A);
         routeStore.routes.put("b.route.json", ROUTE_B);
@@ -206,8 +219,21 @@ public class BackupServiceTest {
             return new ArrayList<>(routes.keySet());
         }
 
-        @Override public Map<String, String> readAllRouteTexts() {
-            return new LinkedHashMap<>(routes);
+        private Map<String, String> before;
+        private String settings;
+        boolean failSecond;
+        @Override public String readRouteText(String id) { return routes.get(id); }
+        @Override public void begin(List<String> ids, String text) {
+            before = new LinkedHashMap<>(routes);
+            settings = text;
+        }
+        @Override public void commit() { before = null; }
+        @Override public void recover(SettingsRestore restore) throws IOException {
+            if (before == null) return;
+            routes.clear();
+            routes.putAll(before);
+            restore.apply(settings);
+            commit();
         }
 
         @Override public void validateRouteText(String routeId, String content) throws IOException {
@@ -217,7 +243,8 @@ public class BackupServiceTest {
             }
         }
 
-        @Override public void writeRouteText(String routeId, String content) {
+        @Override public void writeRouteText(String routeId, String content) throws IOException {
+            if (failSecond && routeId.startsWith("b.")) throw new IOException("write failed");
             callLog.add("write:" + routeId);
             routes.put(routeId, content);
         }

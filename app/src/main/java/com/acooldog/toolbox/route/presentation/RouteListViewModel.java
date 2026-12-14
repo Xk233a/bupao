@@ -77,9 +77,10 @@ public final class RouteListViewModel extends AndroidViewModel {
                     fail++;
                 }
             }
+            List<String> skipped = new java.util.ArrayList<>();
             List<RouteDefinition> result = null;
             try {
-                result = routeModule.getRoutesUseCase().execute();
+                result = routeModule.getRoutesUseCase().scan(skipped);
             } catch (Exception exception) {
                 // keep the batch summary even if the refresh fails
             }
@@ -90,6 +91,7 @@ public final class RouteListViewModel extends AndroidViewModel {
                 if (cleared) return;
                 if (finalResult != null) routes.setValue(finalResult);
                 loading.setValue(--pendingOperations > 0);
+                if (!skipped.isEmpty()) error.setValue(R.string.route_skipped);
                 batchMessage.setValue(getApplication().getString(
                         R.string.route_import_batch_result, finalOk, finalFail));
             });
@@ -118,13 +120,14 @@ public final class RouteListViewModel extends AndroidViewModel {
         loading.setValue(true);
         error.setValue(0);
         executor.execute(() -> {
+            List<String> skipped = new java.util.ArrayList<>();
             List<RouteDefinition> result = null;
             int failure = 0;
             int success = 0;
             try {
                 action.run();
                 success = successMessage;
-                result = routeModule.getRoutesUseCase().execute();
+                result = routeModule.getRoutesUseCase().scan(skipped);
             } catch (Exception exception) {
                 failure = success != 0 ? R.string.route_load_failed : failureMessage;
             }
@@ -134,7 +137,7 @@ public final class RouteListViewModel extends AndroidViewModel {
             mainHandler.post(() -> {
                 if (cleared) return;
                 if (finalResult != null) routes.setValue(finalResult);
-                error.setValue(finalFailure);
+                error.setValue(skipped.isEmpty() ? finalFailure : R.string.route_skipped);
                 loading.setValue(--pendingOperations > 0);
                 if (finalSuccess != 0) message.setValue(finalSuccess);
             });

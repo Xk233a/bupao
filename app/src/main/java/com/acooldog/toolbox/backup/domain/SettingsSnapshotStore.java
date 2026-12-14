@@ -20,5 +20,9 @@ public interface SettingsSnapshotStore {
     default void validateSnapshot(Map<String, Object> values) throws IOException {
     }
 
+    default void importSnapshot(Map<String, Object> values) throws IOException {
+        applySnapshot(values);
+    }
+
     void applySnapshot(Map<String, Object> values) throws IOException;
 }

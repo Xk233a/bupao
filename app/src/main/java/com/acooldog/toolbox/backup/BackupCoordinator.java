@@ -68,11 +68,15 @@ public final class BackupCoordinator {
 
     public void export(Uri destination, Callback<Void> callback) {
         submit("export", R.string.setting_backup_export_failed, callback, () -> {
-            byte[] bytes = service().export().getBytes(StandardCharsets.UTF_8);
-            if (bytes.length > MAX_BACKUP_BYTES) {
-                throw new IOException("Backup exceeds the 64 MiB limit");
+            java.io.File stage = java.io.File.createTempFile("backup-", ".tmp", context.getCacheDir());
+            try {
+                try (FileOutputStream file = new FileOutputStream(stage)) {
+                    service().exportTo(file, MAX_BACKUP_BYTES);
+                }
+                writeBackup(destination, stage);
+            } finally {
+                stage.delete();
             }
-            writeBackup(destination, bytes);
             return null;
         });
     }
@@ -117,7 +121,7 @@ public final class BackupCoordinator {
         });
     }
 
-    private void writeBackup(Uri destination, byte[] bytes) throws IOException {
+    private void writeBackup(Uri destination, java.io.File stage) throws IOException {
         OutputStream stream;
         boolean fallback = false;
         try {
@@ -134,7 +138,7 @@ public final class BackupCoordinator {
             if (fallback) {
                 truncateFallback(output);
             }
-            output.write(bytes);
+            java.nio.file.Files.copy(stage.toPath(), output);
             output.flush();
             if (output instanceof FileOutputStream) {
                 try {

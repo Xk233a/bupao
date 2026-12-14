@@ -128,6 +128,9 @@ class MainActivity : ComponentActivity() {
                 val nav = rememberMochiNavigator(ROUTE_HOME)
                 SideEffect { toastState = state }
                 val tabs = rememberMochiTabScaffoldState()
+                LaunchedEffect(backupModel.settingsRevision) {
+                    if (backupModel.settingsRevision > 0) routeListViewModel.refresh()
+                }
                 val routes by routeListViewModel.routes.observeAsState(emptyList())
                 MochiNavHost(navigator = nav) { route ->
                     when (route) {

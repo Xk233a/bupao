@@ -28,6 +28,29 @@ public class FileRouteRepositoryTest {
         repository = new FileRouteRepository(directory);
     }
 
+    @Test public void scanKeepsGoodRoutesAndReportsBadOnes() throws Exception {
+        repository.saveRoute("good", points);
+        assertTrue(new File(directory, "broken.json").mkdir());
+        assertTrue(new File(directory, "bad.json").createNewFile());
+        List<String> skipped = new java.util.ArrayList<>();
+        assertEquals(1, repository.scanRoutes(skipped).size());
+        assertEquals(2, skipped.size());
+        assertEquals(3, directory.list().length);
+    }
+
+    @Test public void interruptedImportRestoresFilesAndSettingsOnNextRead() throws Exception {
+        String id = repository.saveRoute("old", points).getId();
+        String text = repository.readRouteText(id);
+        repository.beginImport(Arrays.asList(id, "new.json"), "before");
+        repository.writeRouteText(id, text.replace("old", "new"));
+        repository.writeRouteText("new.json", text);
+        FileRouteRepository reopened = new FileRouteRepository(directory);
+        reopened.setRecovery(value -> assertEquals("before", value));
+        assertEquals(1, reopened.getRoutes().size());
+        assertEquals(text, reopened.readRouteText(id));
+        assertNull(reopened.getRoute("new.json"));
+    }
+
     @Test public void duplicateNamesPreserveBothRoutes() throws Exception {
         RouteDefinition first = repository.saveRoute("晨跑", points);
         byte[] original = Files.readAllBytes(first.getFile().toPath());

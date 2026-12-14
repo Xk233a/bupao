@@ -5,6 +5,9 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.IOException;
+import java.io.ByteArrayOutputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -31,7 +34,7 @@ public final class BackupService {
         this.settingsStores = new ArrayList<>(settingsStores);
     }
 
-    public String export() throws IOException {
+    private BackupEnvelope settingsEnvelope() throws IOException {
         List<BackupEnvelope.SettingsEntry> settings = new ArrayList<>();
         for (SettingsSnapshotStore store : settingsStores) {
             Map<String, Object> snapshot = store.readSnapshot();
@@ -44,17 +47,60 @@ public final class BackupService {
                 settings.add(new BackupEnvelope.SettingsEntry(store.storeName(), entry.getKey(), type, entry.getValue()));
             }
         }
-        List<BackupEnvelope.RouteEntry> routes = new ArrayList<>();
-        for (Map.Entry<String, String> entry : routeTextStore.readAllRouteTexts().entrySet()) {
-            routes.add(new BackupEnvelope.RouteEntry(entry.getKey(), entry.getValue()));
+        return new BackupEnvelope(BackupEnvelope.CURRENT_VERSION, System.currentTimeMillis(),
+                settings, Collections.emptyList());
+    }
+
+    public String export() throws IOException {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        exportTo(output, 64 * 1024 * 1024);
+        return output.toString("UTF-8");
+    }
+
+    public void exportTo(OutputStream output, int limit) throws IOException {
+        synchronized (routeTextStore.lock()) {
+            List<String> ids = routeTextStore.listRouteIds();
+            BackupEnvelope header = settingsEnvelope();
+            JSONArray settings = new JSONArray();
+            try {
+                for (BackupEnvelope.SettingsEntry item : header.settings) {
+                    settings.put(new JSONObject().put("store", item.store).put("key", item.key)
+                            .put("type", item.type).put("value", item.value));
+                }
+            } catch (JSONException e) { throw new IOException(e); }
+            int left = emit(output, limit, "{\"version\":" + header.version + ",\"exportedAt\":"
+                    + header.exportedAt + ",\"settings\":" + settings + ",\"routes\":[");
+            boolean first = true;
+            for (String id : ids) {
+                String content = routeTextStore.readRouteText(id);
+                routeTextStore.validateRouteText(id, content);
+                left = emit(output, left, (first ? "" : ",") + "{\"id\":" + JSONObject.quote(id) + ",\"content\":");
+                left = emit(output, left, JSONObject.quote(content));
+                left = emit(output, left, "}");
+                first = false;
+            }
+            emit(output, left, "]}");
         }
-        BackupEnvelope envelope = new BackupEnvelope(
-                BackupEnvelope.CURRENT_VERSION,
-                System.currentTimeMillis(),
-                settings,
-                routes
-        );
-        return codec.encode(envelope);
+    }
+
+    private static int emit(OutputStream output, int left, String text) throws IOException {
+        byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length > left) throw new IOException("Backup exceeds size limit");
+        output.write(bytes);
+        return left - bytes.length;
+    }
+
+    public void restoreSettings(String text) throws IOException {
+        BackupEnvelope previous = codec.decode(text);
+        for (SettingsSnapshotStore store : settingsStores) {
+            Map<String, Object> snapshot = new LinkedHashMap<>();
+            for (BackupEnvelope.SettingsEntry item : previous.settings) {
+                if (store.storeName().equals(item.store) && store.includesKey(item.key)) {
+                    snapshot.put(item.key, item.value);
+                }
+            }
+            store.applySnapshot(snapshot);
+        }
     }
 
     public PendingImport parse(String envelopeText) throws IOException {
@@ -87,22 +133,27 @@ public final class BackupService {
     }
 
     public ImportResult apply(PendingImport pending) throws IOException {
-        // Routes first: settings may reference route IDs that must be in place.
-        for (BackupEnvelope.RouteEntry route : pending.envelope.routes) {
-            routeTextStore.writeRouteText(route.id, route.content);
+        synchronized (routeTextStore.lock()) {
+            routeTextStore.recover(this::restoreSettings);
+            List<String> ids = new ArrayList<>();
+            for (BackupEnvelope.RouteEntry route : pending.envelope.routes) ids.add(route.id);
+            routeTextStore.begin(ids, codec.encode(settingsEnvelope()));
+            try {
+                for (BackupEnvelope.RouteEntry route : pending.envelope.routes) {
+                    routeTextStore.writeRouteText(route.id, route.content);
+                }
+                for (SettingsSnapshotStore store : settingsStores) {
+                    store.importSnapshot(pending.snapshots.get(store.storeName()));
+                }
+                routeTextStore.commit();
+            } catch (IOException | RuntimeException failure) {
+                try { routeTextStore.recover(this::restoreSettings); }
+                catch (IOException | RuntimeException rollback) { failure.addSuppressed(rollback); }
+                throw failure;
+            }
+            return new ImportResult(pending.routeCount, pending.overwrittenRouteCount,
+                    pending.settingsCount, pending.warnings);
         }
-        int settingsApplied = 0;
-        for (SettingsSnapshotStore store : settingsStores) {
-            Map<String, Object> values = pending.snapshots.get(store.storeName());
-            store.applySnapshot(values);
-            settingsApplied += values.size();
-        }
-        return new ImportResult(
-                pending.routeCount,
-                pending.overwrittenRouteCount,
-                settingsApplied,
-                pending.warnings
-        );
     }
 
     private List<String> collectDanglingRouteReferences(BackupEnvelope envelope, Set<String> routeIds) {

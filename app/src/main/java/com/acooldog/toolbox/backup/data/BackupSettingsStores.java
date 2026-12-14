@@ -28,6 +28,8 @@ public final class BackupSettingsStores {
 
     static {
         Map<String, Class<?>> types = new LinkedHashMap<>();
+        types.put("setting_appearance_mode", String.class);
+        types.put("setting_appearance_monet", Boolean.class);
         types.put(KEY_WALK, String.class);
         types.put(KEY_RUN, String.class);
         types.put(KEY_BIKE, String.class);
@@ -85,6 +87,8 @@ public final class BackupSettingsStores {
                         snapshot.put(key, all.get(key));
                     }
                 }
+                if (!snapshot.containsKey("setting_appearance_mode")) snapshot.put("setting_appearance_mode", "system");
+                if (!snapshot.containsKey("setting_appearance_monet")) snapshot.put("setting_appearance_monet", true);
                 return snapshot;
             }
 
@@ -95,6 +99,16 @@ public final class BackupSettingsStores {
                         throw new IOException("Invalid default preference type for " + entry.getKey());
                     }
                 }
+            }
+
+            @Override public void importSnapshot(Map<String, Object> values) throws IOException {
+                Map<String, Object> merged = new LinkedHashMap<>(values);
+                for (Map.Entry<String, Object> old : readSnapshot().entrySet()) {
+                    if (old.getKey().startsWith("setting_appearance_") && !merged.containsKey(old.getKey())) {
+                        merged.put(old.getKey(), old.getValue());
+                    }
+                }
+                applySnapshot(merged);
             }
 
             @Override public void applySnapshot(Map<String, Object> values) throws IOException {

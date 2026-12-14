@@ -1,6 +1,10 @@
 package com.acooldog.toolbox.route.presentation;
 
 import android.content.Context;
+import com.acooldog.toolbox.backup.data.BackupSettingsStores;
+import com.acooldog.toolbox.backup.domain.BackupService;
+import com.acooldog.toolbox.config.SimulationPrefsStore;
+import java.util.Arrays;
 
 import com.acooldog.toolbox.backup.data.RepositoryRouteTextStore;
 import com.acooldog.toolbox.backup.domain.RouteTextStore;
@@ -29,6 +33,9 @@ public final class RouteModule {
         FileRouteRepository fileRouteRepository = new FileRouteRepository(context.getApplicationContext());
         routeRepository = fileRouteRepository;
         routeTextStore = new RepositoryRouteTextStore(fileRouteRepository);
+        fileRouteRepository.setRecovery(text -> new BackupService(routeTextStore, Arrays.asList(
+                BackupSettingsStores.simulation(new SimulationPrefsStore(context.getApplicationContext())),
+                BackupSettingsStores.defaults(context.getApplicationContext()))).restoreSettings(text));
         getRoutesUseCase = new GetRoutesUseCase(routeRepository);
         saveRouteUseCase = new SaveRouteUseCase(routeRepository);
         updateRouteUseCase = new UpdateRouteUseCase(routeRepository);
@@ -41,7 +48,7 @@ public final class RouteModule {
         if (instance == null) {
             synchronized (RouteModule.class) {
                 if (instance == null) {
-                    instance = new RouteModule(context);
+                    instance = new RouteModule(context.getApplicationContext());
                 }
             }
         }

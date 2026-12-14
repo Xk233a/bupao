@@ -11,6 +11,8 @@ import java.util.List;
 public interface RouteRepository {
     List<RouteDefinition> getRoutes() throws IOException;
 
+    List<RouteDefinition> scanRoutes(List<String> skipped) throws IOException;
+
     RouteDefinition getRoute(String routeId) throws IOException;
 
     RouteDefinition saveRoute(String routeName, List<RoutePoint> points) throws IOException;
