@@ -20,7 +20,7 @@ import com.acooldog.toolbox.route.domain.model.RoutePoint;
 import com.acooldog.toolbox.route.domain.model.RouteShareInfo;
 import com.acooldog.toolbox.route.domain.service.RouteEditUtils;
 import com.acooldog.toolbox.route.presentation.RouteCreateViewModel;
-import com.acooldog.toolbox.route.presentation.RouteModule;
+import com.acooldog.toolbox.route.domain.service.SnapRequest;
 import com.acooldog.toolbox.share.domain.model.SharedRoutePayload;
 import com.acooldog.toolbox.share.presentation.ShareModule;
 import com.acooldog.toolbox.ui.CreatePanelBinding;
@@ -99,8 +99,8 @@ public class RouteCreateActivity extends BaseActivity {
     private ExecutorService ioExecutor;
     private PoiSearch poiSearch;
     private RoutePlanSearch routePlanSearch;
-    private boolean snapPending;
-    private LatLng pendingSnapTarget;
+    private final SnapRequest snap = new SnapRequest();
+    private boolean loadingDraft;
     private String currentCity = "";
     private CreatePanelState createState;
     private boolean isRecording;
@@ -147,7 +147,6 @@ public class RouteCreateActivity extends BaseActivity {
         initMap();
         initButtons();
         initSearch();
-        initRoutePlanSearch();
         initLocationClient();
         observeRoutePoints();
         loadEditingRouteIfNeeded();
@@ -175,6 +174,7 @@ public class RouteCreateActivity extends BaseActivity {
         if (poiSearch != null) {
             poiSearch.destroy();
         }
+        snap.cancel();
         if (routePlanSearch != null) {
             routePlanSearch.destroy();
         }
@@ -235,7 +235,8 @@ public class RouteCreateActivity extends BaseActivity {
                     return;
                 }
                 closeRoutePromptVisible = false;
-                if (createState.getSnapActive() && !snapPending) {
+                if (snap.pending()) return;
+                if (createState.getSnapActive()) {
                     List<RoutePoint> currentPoints = viewModel.getCurrentPoints();
                     if (!currentPoints.isEmpty()) {
                         requestSnappedPoint(currentPoints.get(currentPoints.size() - 1), latLng);
@@ -296,6 +297,7 @@ public class RouteCreateActivity extends BaseActivity {
         createState.setOnRecord(this::toggleRecording);
         createState.setOnRecordSettings(this::showRecordSettingsDialog);
         createState.setOnRecordModeChange(isChecked -> {
+            snap.cancel();
             if (isRecording && !isChecked) {
                 createState.setRecordMode(true);
                 GoUtils.DisplayToast(this, getString(R.string.route_record_exit_while_recording));
@@ -311,13 +313,18 @@ public class RouteCreateActivity extends BaseActivity {
         createState.setOnAutoAdd(this::showAutoAddPointsDialog);
         createState.setOnAutoReduce(this::showAutoReducePointsDialog);
         createState.setOnSmooth(this::showSmoothCornersDialog);
-        createState.setOnSnapToggle(() -> createState.setSnapActive(!createState.getSnapActive()));
+        createState.setOnSnapToggle(() -> {
+            snap.cancel();
+            createState.setSnapActive(!createState.getSnapActive());
+        });
         createState.setOnUndo(() -> {
+            snap.cancel();
             selectedPointIndex = -1;
             closeRoutePromptVisible = false;
             viewModel.undo();
         });
         createState.setOnRedo(() -> {
+            snap.cancel();
             selectedPointIndex = -1;
             closeRoutePromptVisible = false;
             viewModel.redo();
@@ -383,12 +390,15 @@ public class RouteCreateActivity extends BaseActivity {
         });
     }
 
-    private void initRoutePlanSearch() {
+    private void initRoutePlanSearch(long request, LatLng target) {
+        if (routePlanSearch != null) routePlanSearch.destroy();
         routePlanSearch = RoutePlanSearch.newInstance();
         routePlanSearch.setOnGetRoutePlanResultListener(new OnGetRoutePlanResultListener() {
             @Override
             public void onGetWalkingRouteResult(WalkingRouteResult result) {
-                applySnappedWalkingResult(result);
+                runOnUiThread(() -> {
+                    if (snap.consume(request, viewModel.getCurrentPoints())) applySnappedWalkingResult(result, target);
+                });
             }
 
             @Override
@@ -418,25 +428,18 @@ public class RouteCreateActivity extends BaseActivity {
     }
 
     private void requestSnappedPoint(@NonNull RoutePoint from, @NonNull LatLng target) {
-        pendingSnapTarget = target;
-        snapPending = true;
+        long request = snap.start(viewModel.getCurrentPoints());
+        initRoutePlanSearch(request, target);
+        mapView.postDelayed(() -> snap.consume(request, viewModel.getCurrentPoints()), 15000);
         WalkingRoutePlanOption option = new WalkingRoutePlanOption()
                 .from(PlanNode.withLocation(new LatLng(from.getBdLatitude(), from.getBdLongitude())))
                 .to(PlanNode.withLocation(target));
-        if (!routePlanSearch.walkingSearch(option)) {
-            snapPending = false;
-            pendingSnapTarget = null;
+        if (!routePlanSearch.walkingSearch(option) && snap.consume(request, viewModel.getCurrentPoints())) {
             viewModel.addPoint(buildRoutePoint(target, DEFAULT_ALTITUDE));
         }
     }
 
-    private void applySnappedWalkingResult(@Nullable WalkingRouteResult result) {
-        snapPending = false;
-        LatLng target = pendingSnapTarget;
-        pendingSnapTarget = null;
-        if (target == null) {
-            return;
-        }
+    private void applySnappedWalkingResult(@Nullable WalkingRouteResult result, LatLng target) {
         List<LatLng> wayPoints = null;
         if (result != null && result.error == SearchResult.ERRORNO.NO_ERROR
                 && result.getRouteLines() != null && !result.getRouteLines().isEmpty()) {
@@ -541,6 +544,7 @@ public class RouteCreateActivity extends BaseActivity {
 
     private void observeRoutePoints() {
         viewModel.getRoutePoints().observe(this, routePoints -> {
+            snap.cancel();
             if (selectedPointIndex >= routePoints.size()) {
                 selectedPointIndex = -1;
             }
@@ -557,31 +561,26 @@ public class RouteCreateActivity extends BaseActivity {
         if (TextUtils.isEmpty(routeId)) {
             return;
         }
-        RouteDefinition routeDefinition = findLocalRoute(routeId);
-        if (routeDefinition == null) {
-            GoUtils.DisplayToast(this, getString(R.string.route_edit_missing));
-            finish();
-            return;
-        }
-        editingRouteId = routeDefinition.getId();
-        editingRouteName = routeDefinition.getName();
-        editingShareInfo = routeDefinition.getShareInfo();
-        viewModel.loadPoints(routeDefinition.getPoints());
-        ActionBar actionBar = getSupportActionBar();
-        if (actionBar != null) {
-            actionBar.setTitle(R.string.route_edit_title);
-        }
-        createState.setHintText(getString(R.string.route_edit_loaded));
+        loadingDraft = true;
+        viewModel.open(routeId).observe(this, route -> {
+            loadingDraft = false;
+            if (route == null) {
+                GoUtils.DisplayToast(this, getString(R.string.route_edit_missing));
+                finish();
+                return;
+            }
+            editingRouteId = route.getId();
+            editingRouteName = route.getName();
+            editingShareInfo = route.getShareInfo();
+            viewModel.initializeDraft(route);
+            ActionBar bar = getSupportActionBar();
+            if (bar != null) bar.setTitle(R.string.route_edit_title);
+            updateCreateModeUi();
+        });
     }
 
-    @Nullable
-    private RouteDefinition findLocalRoute(@NonNull String routeId) {
-        for (RouteDefinition routeDefinition : getLocalRoutes()) {
-            if (routeId.equals(routeDefinition.getId())) {
-                return routeDefinition;
-            }
-        }
-        return null;
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+        return loadingDraft || super.dispatchTouchEvent(event);
     }
 
     private void drawRoute(@Nullable List<RoutePoint> routePoints) {
@@ -654,6 +653,7 @@ public class RouteCreateActivity extends BaseActivity {
     }
 
     private void toggleRecording() {
+        snap.cancel();
         if (isRecording) {
             stopRecording();
             return;
@@ -736,6 +736,7 @@ public class RouteCreateActivity extends BaseActivity {
     }
 
     private void switchToolMode(int newMode) {
+        snap.cancel();
         if (isRecordModeEnabled()) {
             return;
         }
@@ -1043,43 +1044,6 @@ public class RouteCreateActivity extends BaseActivity {
                 });
     }
 
-    private void showShareDialog() {
-        if (isRecording) {
-            return;
-        }
-        boolean hasCurrentPoints = viewModel.canSave();
-        List<RouteDefinition> localRoutes = getLocalRoutes();
-        boolean hasLocalRoutes = !localRoutes.isEmpty();
-        if (!hasCurrentPoints && !hasLocalRoutes) {
-            GoUtils.DisplayToast(this, getString(R.string.route_share_need_points));
-            return;
-        }
-
-        if (hasCurrentPoints && hasLocalRoutes) {
-            RouteDialogs.decision(this, R.string.route_share_dialog_title, 0,
-                    R.string.route_share_current_option,
-                    () -> showShareDetailDialog(getCurrentRouteName(), new ArrayList<>(viewModel.getCurrentPoints())),
-                    R.string.route_share_local_option, () -> showLocalRouteSelector(localRoutes));
-            return;
-        }
-
-        if (hasCurrentPoints) {
-            showShareDetailDialog(getCurrentRouteName(), new ArrayList<>(viewModel.getCurrentPoints()));
-            return;
-        }
-
-        showLocalRouteSelector(localRoutes);
-    }
-
-    private void showLocalRouteSelector(List<RouteDefinition> routes) {
-        List<String> labels = new ArrayList<>();
-        for (RouteDefinition route : routes) labels.add(route.getName());
-        RouteDialogs.pick(this, R.string.route_share_select_local_title, labels, index -> {
-            RouteDefinition selected = routes.get(index);
-            showShareDetailDialog(selected.getName(), new ArrayList<>(selected.getPoints()));
-        });
-    }
-
     private void showShareDetailDialog(String defaultName, List<RoutePoint> points) {
         RouteDialogs.input(this, R.string.route_share_dialog_title, null, R.string.route_share_confirm,
                 RouteDialogs.Field.SHARE, defaultName, null, R.string.route_share_name_hint,
@@ -1121,15 +1085,6 @@ public class RouteCreateActivity extends BaseActivity {
                 runOnUiThread(() -> GoUtils.DisplayToast(this, buildDetailedToast(R.string.route_share_failed, exception)));
             }
         });
-    }
-
-    @NonNull
-    private List<RouteDefinition> getLocalRoutes() {
-        try {
-            return RouteModule.from(getApplicationContext()).getRoutesUseCase().execute();
-        } catch (Exception ignored) {
-            return new ArrayList<>();
-        }
     }
 
     private String getCurrentRouteName() {

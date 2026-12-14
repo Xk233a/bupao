@@ -18,6 +18,30 @@ import java.util.List;
 
 public final class RouteCreateViewModel extends AndroidViewModel {
     private final MutableLiveData<List<RoutePoint>> routePoints;
+    private final MutableLiveData<RouteDefinition> original = new MutableLiveData<>();
+    private final java.util.concurrent.ExecutorService loader = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private boolean requested;
+    private boolean initialized;
+
+    public LiveData<RouteDefinition> open(String id) {
+        if (!requested) {
+            requested = true;
+            loader.execute(() -> {
+                try { original.postValue(routeModule.getRoutesUseCase().get(id)); }
+                catch (Exception e) { original.postValue(null); }
+            });
+        }
+        return original;
+    }
+
+    public void initializeDraft(RouteDefinition route) {
+        if (initialized) return;
+        initialized = true;
+        loadPoints(route.getPoints());
+    }
+
+    @Override protected void onCleared() { loader.shutdownNow(); }
+
     private final RouteModule routeModule;
     private final ArrayDeque<List<RoutePoint>> undoStack;
     private final ArrayDeque<List<RoutePoint>> redoStack;
@@ -105,7 +129,7 @@ public final class RouteCreateViewModel extends AndroidViewModel {
         if (undoStack.isEmpty()) {
             return;
         }
-        redoStack.push(new ArrayList<>(getCurrentPoints()));
+        remember(redoStack);
         routePoints.setValue(undoStack.pop());
     }
 
@@ -113,7 +137,7 @@ public final class RouteCreateViewModel extends AndroidViewModel {
         if (redoStack.isEmpty()) {
             return;
         }
-        undoStack.push(new ArrayList<>(getCurrentPoints()));
+        remember(undoStack);
         routePoints.setValue(redoStack.pop());
     }
 
@@ -141,8 +165,19 @@ public final class RouteCreateViewModel extends AndroidViewModel {
         return current;
     }
 
+    // Each edit publishes a fresh list. Keep the previous immutable-by-convention
+    // lists without copying them again, with both operation and point budgets.
+    private void remember(ArrayDeque<List<RoutePoint>> history) {
+        history.push(getCurrentPoints());
+        int count = 0;
+        for (List<RoutePoint> points : history) count += points.size();
+        while (history.size() > 1 && (count > 200_000 || history.size() > 80)) {
+            count -= history.removeLast().size();
+        }
+    }
+
     private void pushHistory() {
-        undoStack.push(new ArrayList<>(getCurrentPoints()));
+        remember(undoStack);
         redoStack.clear();
     }
 }
