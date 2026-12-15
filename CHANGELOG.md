@@ -25,7 +25,7 @@ Android `versionCode` 为 `30100`。
 
 - **配置与路线导出/导入（`backup`）**。设置页新增独立备份分组，可通过系统文件选择器（SAF）将模拟参数（`SimulationPrefsStore`）、设置页白名单偏好和全部路线文件的原始 JSON 打包为一个版本为 `1` 的信封文件。导入前在后台全量预检路线的可解析性、8 MiB 大小限制、路径安全和设置键的预期值类型。通过预检并在红色确认弹窗中同意覆盖后，先原子替换路线文件，再写入设置并实时刷新设置页状态。
 - **神秘功能（`mystery`，路线模拟参数彩蛋）**。“路线模拟 → 参数”新增独立折叠配置项，可将自定义打卡点名称映射到已录入的路线，并设置全局切线入口策略，默认“就近点切入”，可选“从起点切入”。运行时，独立的 `mediaProjection` 前台服务低频裁剪屏幕底部，以 `64×16` 灰度帧差分节流，再用捆绑版 ML Kit 离线中文 OCR 识别底部打卡卡片。识别结果经 2 帧防抖，识别文本和映射表中的名称均去噪归一化，忽略空白、字母大小写、全半角差异和 `/`、`·` 等常见杂散分隔符，仅在完全匹配时触发平滑切线。打卡完成或进入待分配状态时，自动平滑切回启动模拟时的初始路线。内置实时运行诊断面板，并通过 `XLog` 记录 `[Mystery]` 日志。
-- **工程与文档**。新增架构蓝图 [docs/BLUEPRINT.md](docs/BLUEPRINT.md)、协作规范 [AGENTS.md](AGENTS.md)、导出与导入说明 [docs/EXPORT_IMPORT_NOTES.md](docs/EXPORT_IMPORT_NOTES.md) 和本更新日志。新增 GitHub Actions CI 构建验证流水线，可选通过 GitHub Secrets 注入测试签名和百度地图 AK。
+- **工程与文档**。新增架构蓝图 [docs/BLUEPRINT.md](docs/BLUEPRINT.md)、协作规范 [AGENTS.md](AGENTS.md)、导出与导入设计（现已并入架构蓝图）和本更新日志。新增 GitHub Actions CI 构建验证流水线，可选通过 GitHub Secrets 注入测试签名和百度地图 AK。
 
 ### 测试
 
